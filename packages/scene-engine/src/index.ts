@@ -79,6 +79,7 @@ export { prepareVerifiedCircularParts } from "./physics/verifiedCircularParts";
 export { compileGeneratedSceneGuide, verifyGeneratedSceneGuide, type GeneratedSceneGuide } from "./compile/generatedSceneGuide";
 export { SCIENTIFIC_STYLE_SCHEMA, SCIENTIFIC_STYLE_PALETTES, type ScientificStylePaletteId } from "./compile/generatedSceneStyle";
 export { validateAtomicSourceBinding, validateAtomicSceneTruth } from "./physics/atomicSceneAuthority";
+export { readEnergyLevelSource } from "./physics/energyLevelSource";
 export { validatePublicAtomicSceneAdmission } from "./physics/atomicPublicAdmission";
 export { ATOMIC_OPERATORS } from "./compile/atomicGeometry";
 export { MECHANICS_OPERATORS } from "./compile/mechanicsGeometry";

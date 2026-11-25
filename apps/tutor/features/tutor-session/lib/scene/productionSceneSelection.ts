@@ -5,6 +5,7 @@
 import {
   compileGeneratedSceneGuide, validateTurnPlanV3, validatePlanOwnedSceneTruth, validatePublicAtomicSceneAdmission, validateSubmittedCoulombSceneTruth,
   validateAtomicSourceBinding, validateSourceObservableUnitObligations, sourceRequestedViewEligibility, sourceDirectedDisplayIssues,
+  isAtomicTransitionStem, isChemistryStem, readEnergyLevelSource,
   MECHANICS_OPERATORS, validateMechanicsSceneSourceBinding, withMechanicsSceneSource, type GeneratedSceneGuide,
   prepareVerifiedParts, prepareVerifiedCircularParts, normalizeVerifiedPartsInputs, deferVerifiedAnswerLabels, type DiagramYieldPolicy,
   withCurveLabelPlacement,
@@ -87,7 +88,20 @@ export function deriveSceneGate(input: ProductionSceneInput): ProductionSceneGat
     visualRequirement: resolveVisualRequirement(input.turnPlan.visualRequirement, input.visualNeedDecision,
       questionRequiresVisual(question), sceneCapabilities.hasSourceProgram === true),
   };
-  const chemistryLane = sceneCapabilities.families.some(isChemistrySceneFamily) || isChemistryQuestion(question);
+  const chemistryFamilies = sceneCapabilities.families.filter(isChemistrySceneFamily);
+  const classifiedAsChemistry = chemistryFamilies.length > 0 || isChemistryQuestion(question);
+  let sharedAtomicLevelRequest = false;
+  // Orbital-family support also registers classical atomic radiation. A
+  // requested hydrogenic energy-level view with no chemistry-specific cue
+  // still needs the shared scene search when the deterministic builder
+  // cannot represent every requested view.
+  if (chemistryFamilies.length === 1 && chemistryFamilies[0] === "chem_orbital" &&
+      !isChemistryStem(question) && isAtomicTransitionStem(question)) {
+    const energy = readEnergyLevelSource(question);
+    sharedAtomicLevelRequest = energy.requested && energy.physical && energy.supported && energy.hydrogenic &&
+      !energy.unprovedStates && energy.axis !== null;
+  }
+  const chemistryLane = classifiedAsChemistry && !sharedAtomicLevelRequest;
   const shouldPlanExactScene = planningTurnPlan.visualRequirement !== "none" && !chemistryLane;
   // The planner request keeps main's archetype choice (prompt guidance and
   // whether to call the planner), so strict is exactly main's request.
