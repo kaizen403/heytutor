@@ -1,0 +1,1 @@
+tsx scripts/verify/verify-source-binding-plot-purpose.ts

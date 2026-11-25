@@ -21,7 +21,7 @@ export interface SourceBindingPlotProof {
 export const SOURCE_BINDING_OBSERVABLE = "source_binding_observable";
 const X_TITLES = ["A", "Mass number A", "Mass number"] as const;
 const Y_TITLES = ["B/A", "BE/A", "E_b/A", "E_bind/A", "Binding energy per nucleon", "Binding energy/nucleon"] as const;
-const bindingWords = /\bbinding[\s-]+energy\s*(?:per|\/)\s*nucleon\b/i;
+const bindingWords = /\bbinding[\s‐‑–-]+energy[\s‐‑–-]*(?:per[\s‐‑–-]+|\/[\s‐‑–-]*)nucleon\b/i;
 const massWords = /\bmass[\s-]+number\b/i;
 const finite = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
 const record = (value: unknown): value is Record<string, unknown> => Boolean(value) && typeof value === "object" && !Array.isArray(value);
@@ -127,6 +127,25 @@ function owningAxes(curve: SceneConstruction, document: SceneDocument): SceneCon
 function bindingCurves(document: SceneDocument): SceneConstruction[] {
   return document.constructions.filter(curve => curve.operator === "function_curve" &&
     (curveClaimsBinding(curve, document) || sourceBindingAxisTitleMatches(owningAxes(curve, document)?.inputs.yLabel, "yLabel")));
+}
+
+/** A graph of binding energy per nucleon does not represent the rest-energy
+ * levels before and after a nuclear process. Check the actual plotted
+ * observable even when an older family has no provenance tag. */
+export function validateBindingPlotPurpose(document: SceneDocument, question: string): SceneIssue[] {
+  const curves = bindingCurves(document);
+  if (!curves.length || request(question)) return [];
+  const restEnergyView = readSourceDrawingRequests(question).some(action => {
+    if (action.scope !== "current" || !["draw", "sketch", "plot", "graph", "show"].includes(action.action)) return false;
+    return positiveObject(action.text, /\brest[ -]+energ(?:y|ies)\b/i) &&
+      /\b(?:states?|levels?|before|after|initial|final|separated|bound)\b/i.test(action.text);
+  });
+  if (!restEnergyView) return [];
+  return curves.map(curve => ({
+    code: "binding_plot_rest_energy_view_mismatch", severity: "fatal", failureKind: "truth",
+    constructionId: curve.id, entityIds: curve.outputs,
+    message: "The requested rest-energy states need their own energy comparison. Binding energy per nucleon against mass number is a different observable.",
+  }));
 }
 
 function model(curve: SceneConstruction) {

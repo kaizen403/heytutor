@@ -53,7 +53,7 @@ export function sourceUnquotedText(question: string): string {
  * These are request syntax forms; no subject, chapter or object names dispatch. */
 function currentPrefix(value: string): boolean {
   const prefix = normal(value).replace(/^\s*(?:[-*•]|\d+[.)])\s*/, "")
-    .replace(/^(?:(?:please|kindly|also|then)(?:\s*,\s*|\s+|$))+/i, "")
+    .replace(/^(?:(?:please|kindly|also|then|separately)(?:\s*,\s*|\s+|$))+/i, "")
     .replace(/(?:\s+(?:please|kindly|also|then))+\s*$/i, "");
   return /^(?:(?:please|kindly)\s*)?$/i.test(prefix) ||
     /^(?:can|could|would|will)\s+you(?:\s+please)?$/i.test(prefix) ||
