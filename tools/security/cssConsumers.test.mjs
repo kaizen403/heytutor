@@ -57,7 +57,7 @@ test("Tailwind 3 and postcss-nested share selector-parser 7 with nested arbitrar
     realpathSync(packageRoot(nestedRequire.resolve("postcss"), "postcss")),
     realpathSync(packageRoot(tailwind3PostcssEntry, "postcss")),
   );
-  assert.equal(packageVersion(selectorParserEntry, "postcss-selector-parser"), "7.1.6");
+  assert.equal(packageVersion(selectorParserEntry, "postcss-selector-parser"), "7.1.8");
   assert.equal(packageVersion(nestedEntry, "postcss-nested"), "6.2.0");
 
   const selector = ".group:hover > .\\[\\&\\>\\*\\]\\:block:is(.peer, .peer\\:focus)";

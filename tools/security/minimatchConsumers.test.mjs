@@ -27,12 +27,12 @@ const consumers = [
 test("every minimatch consumer resolves the one patched release", () => {
   for (const [prefix, name] of consumers) {
     const resolved = realpathSync(requireFrom(prefix, name).resolve("minimatch"));
-    assert.match(resolved, /minimatch@11\.0\.4/, `${name} resolved ${resolved}`);
+    assert.match(resolved, /minimatch@11\.0\.10/, `${name} resolved ${resolved}`);
     const manifest = JSON.parse(readFileSync(resolve(resolved, "../../../package.json"), "utf8"));
-    assert.equal(manifest.version, "11.0.4");
+    assert.equal(manifest.version, "11.0.10");
   }
   const lockfile = readFileSync(resolve(ROOT, "pnpm-lock.yaml"), "utf8");
-  assert.deepEqual([...new Set(lockfile.match(/^ {2}minimatch@[^:(\n]+(?=:$)/gm))], ["  minimatch@11.0.4"], "a second minimatch is locked");
+  assert.deepEqual([...new Set(lockfile.match(/^ {2}minimatch@[^:(\n]+(?=:$)/gm))], ["  minimatch@11.0.10"], "a second minimatch is locked");
 });
 
 test("every export shape ESLint and its plugins use keeps working", () => {
@@ -88,7 +88,7 @@ test("the Sentry bundler plugin's glob resolves the patched release and finds fi
   const entry = entries.find((name) => name.startsWith("@sentry+bundler-plugins@"));
   assert(entry, "@sentry/bundler-plugins is not installed");
   const load = createRequire(resolve(STORE, entry, "node_modules/@sentry/bundler-plugins/package.json"));
-  assert.match(realpathSync(load.resolve("glob")), /glob@14\.0\.3/);
+  assert.match(realpathSync(load.resolve("glob")), /glob@14\.0\.6/);
   const { glob } = load("glob");
   const found = await glob("tools/security/*.test.mjs", { cwd: ROOT, nodir: true, absolute: false });
   assert(found.some((path) => path.endsWith("minimatchConsumers.test.mjs")));
