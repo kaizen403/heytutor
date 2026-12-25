@@ -73,6 +73,8 @@ async function main() {
   for (const asked of [
     "Here B is the total nuclear binding energy and A is the mass number. Draw the initial and final nuclear rest-energy states. Do not plot B/A against A.",
     "Here B is the total nuclear binding energy and A is the mass number. Draw the initial and final nuclear rest-energy states without B/A against A.",
+    "Here B is the total nuclear binding energy and A is the mass number. Draw the initial and final nuclear rest-energy states without extra labels or B/A against A.",
+    "Here B is the total nuclear binding energy and A is the mass number. Draw the initial and final nuclear rest-energy states without extra labels and B/A against A.",
     "Here B is the total nuclear binding energy and A is the mass number. Draw the initial and final nuclear rest-energy states. Also plot B/A against time.",
     "Draw the initial and final nuclear rest-energy states. Also plot B/A against A.",
   ]) assert(hasPurposeMismatch(diagram, asked), asked);
