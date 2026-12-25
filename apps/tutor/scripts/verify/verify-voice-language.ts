@@ -145,20 +145,39 @@ assert(
   "the drawer must not offer the legacy Hindi value",
 );
 assert(
-  settingsDrawer.includes("INDIAN_LANGUAGE_OPTIONS.map") &&
-    settingsDrawer.includes("{hinglishAvailable ? ("),
-  "the drawer offers Hinglish only when the server holds a Sarvam key",
+  !settingsDrawer.includes("INDIAN_LANGUAGE_OPTIONS.map") &&
+    !settingsDrawer.includes("Playback Speed") &&
+    !settingsDrawer.includes(">Voice<"),
+  "language and playback speed live on the lesson bar, not in the settings sheet",
 );
 assert(
   !settingsDrawer.includes("Audio Language"),
   "Audio Language is no longer a student setting",
 );
+
+const lessonBarPickers = readFileSync(
+  resolve(root, "features/tutor-session/components/LessonBarPickers.tsx"),
+  "utf8",
+);
+const inputBar = readFileSync(
+  resolve(root, "features/tutor-session/components/InputBar.tsx"),
+  "utf8",
+);
 assert(
-  settingsDrawer.includes(">Voice<") &&
-    settingsDrawer.includes('update({ audioLanguage: "english", accent: "india" })') &&
-    settingsDrawer.includes('update({ audioLanguage: "english", accent: "uk" })') &&
-    settingsDrawer.includes('update({ audioLanguage: "english", accent: "us" })'),
-  "the lesson settings sheet must offer the India/UK/US voice picker",
+  lessonBarPickers.includes("INDIAN_LANGUAGE_OPTIONS.map") &&
+    lessonBarPickers.includes("{hinglishAvailable"),
+  "the lesson bar offers Indian languages only when the server holds a Sarvam key",
+);
+assert(
+  lessonBarPickers.includes('accent: "india"') &&
+    lessonBarPickers.includes('accent: "uk"') &&
+    lessonBarPickers.includes('accent: "us"') &&
+    lessonBarPickers.includes("LessonSpeedPicker"),
+  "the lesson bar must offer the India/UK/US language picker and playback speed",
+);
+assert(
+  inputBar.includes("LessonLanguagePicker") && inputBar.includes("LessonSpeedPicker"),
+  "the composer bar must show language and playback speed beside the question field",
 );
 
 const settingsScreen = readFileSync(

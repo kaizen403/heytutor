@@ -3,7 +3,8 @@ import type { BillingFailure } from "@/lib/billing/billingClient";
 import { InputBar, type InputBarProps } from "@/features/tutor-session/components/InputBar";
 import { MarkedDoubtBar } from "@/features/tutor-session/components/MarkedDoubtBar";
 import { PausedLectureBar } from "@/features/tutor-session/components/PausedLectureBar";
-import type { SubjectFamiliarity } from "@heytutor/tutor-core";
+import type { SubjectFamiliarity, TutorAccent, TutorAudioLanguage } from "@heytutor/tutor-core";
+import type { LessonVoiceChoice } from "@/features/tutor-session/components/LessonBarPickers";
 import type { BoardMark } from "../lib/board/boardMarking";
 import type { TutorPhase } from "../types";
 import { PAUSED_LECTURE_PLACEHOLDER } from "../lib/turn/lessonFollowUp";
@@ -33,6 +34,12 @@ interface SessionInputChromeProps {
   /** How well the student knows this topic; chosen per question in the bar. */
   familiarity?: SubjectFamiliarity;
   onFamiliarityChange?: (familiarity: SubjectFamiliarity) => void;
+  audioLanguage?: TutorAudioLanguage;
+  accent?: TutorAccent;
+  speedMultiplier?: number;
+  hinglishAvailable?: boolean;
+  onVoiceChoice?: (choice: LessonVoiceChoice) => void;
+  onSpeedChange?: (speed: number) => void;
   /** Icon-only controls so the composer fits a phone. */
   compact?: boolean;
   /** A stopped lesson on this board can continue. */
@@ -78,6 +85,12 @@ export function SessionInputChrome({
   onDisarmMarking,
   familiarity,
   onFamiliarityChange,
+  audioLanguage,
+  accent,
+  speedMultiplier,
+  hinglishAvailable = false,
+  onVoiceChoice,
+  onSpeedChange,
   compact = false,
   pausedLessonOffer = false,
   pausedLessonReason = null,
@@ -150,6 +163,12 @@ export function SessionInputChrome({
             onToggleMarking={onToggleMarking}
             familiarity={familiarity}
             onFamiliarityChange={onFamiliarityChange}
+            audioLanguage={audioLanguage}
+            accent={accent}
+            speedMultiplier={speedMultiplier}
+            hinglishAvailable={hinglishAvailable}
+            onVoiceChoice={onVoiceChoice}
+            onSpeedChange={onSpeedChange}
             compact={compact}
             billingNotice={billingNotice}
             onUpgrade={onUpgrade}

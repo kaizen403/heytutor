@@ -200,7 +200,7 @@ export function useBoardSession({
     speedRef.current = rate;
     ttsClientRef.current?.setPlaybackRate(rate);
     whiteboardRef.current?.setAnimationSpeed(rate);
-    // Settings drawer and replay controls share speedMultiplier — keep the
+    // The lesson bar and replay controls share speedMultiplier — keep the
     // playing lecture element in lockstep when speed changes mid-cue.
     const playing = replayAudioRef.current;
     if (playing) {

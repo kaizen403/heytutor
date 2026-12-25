@@ -61,6 +61,10 @@ async function main() {
   assert.deepEqual(availableVoiceKeys({}), ["en-IN", "en-GB", "en-US"]);
   // Each English accent resolves to its own native teaching voice by default.
   assert.equal(
+    ttsConfig("en-IN", false, env).voiceId,
+    "c63361f8-d142-4c62-8da7-8f8149d973d6",
+  );
+  assert.equal(
     ttsConfig("en-GB", false, env).voiceId,
     "16a4052e-1f11-47ac-95f5-9330bee062f9",
   );

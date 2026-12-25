@@ -1,11 +1,7 @@
 "use client";
 
-import { INDIAN_LANGUAGE_OPTIONS } from "@heytutor/tutor-core";
-
 import {
   Settings,
-  Gauge,
-  Mic,
   Captions,
   PenLine,
   Sparkles,
@@ -34,8 +30,6 @@ import {
   getMarkerColorHex,
   LECTURE_FILE_TYPES,
   LECTURE_FILE_TYPE_LABELS,
-  SPEED_MAX,
-  SPEED_MIN,
   toggleMarkerStunt,
   type SettingsState,
 } from "@/lib/account/lessonSettings";
@@ -56,11 +50,7 @@ interface SettingsDrawerProps {
   onCloseAutoFocus?: (event: Event) => void;
   settings: SettingsState;
   onSettingsChange: (settings: SettingsState) => void;
-  /** Indian language voices are offered only when the server holds a Sarvam key. */
-  hinglishAvailable?: boolean;
 }
-
-const SPEED_STEP = 0.25;
 
 /* The drawer's slice of the palette (app/globals.css). Named by role so a
    palette change lands in the tokens, not here. */
@@ -260,9 +250,7 @@ export function SettingsDrawer({
   onCloseAutoFocus,
   settings,
   onSettingsChange,
-  hinglishAvailable = false,
 }: SettingsDrawerProps) {
-  const english = settings.audioLanguage === "english" || !hinglishAvailable;
   const update = (partial: Partial<SettingsState>) => {
     onSettingsChange({ ...settings, ...partial });
   };
@@ -293,64 +281,6 @@ export function SettingsDrawer({
         </SheetHeader>
 
         <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-5 pb-6 pt-1">
-          <SettingsSection>
-            <SectionLabel icon={Gauge}>Playback Speed</SectionLabel>
-            <div className="flex h-8 items-center gap-3">
-              <input
-                type="range"
-                min={SPEED_MIN}
-                max={SPEED_MAX}
-                step={SPEED_STEP}
-                value={settings.speedMultiplier}
-                onChange={(event) => update({ speedMultiplier: Number(event.target.value) })}
-                className="h-1.5 flex-1 cursor-pointer appearance-none rounded-full accent-sky-500"
-                style={{ backgroundColor: theme.borderSubtle }}
-              />
-              <span
-                className="flex h-8 w-10 shrink-0 items-center justify-end text-xs font-semibold tabular-nums"
-                style={{ color: theme.darkest }}
-              >
-                {settings.speedMultiplier}x
-              </span>
-            </div>
-          </SettingsSection>
-
-          <SettingsSection>
-            <SectionLabel icon={Mic}>Voice</SectionLabel>
-            <div className="flex flex-wrap gap-2" role="group" aria-label="Tutor voice">
-              <SelectPill
-                label="India"
-                checked={english && settings.accent === "india"}
-                onClick={() => update({ audioLanguage: "english", accent: "india" })}
-              />
-              <SelectPill
-                label="UK"
-                checked={english && settings.accent === "uk"}
-                onClick={() => update({ audioLanguage: "english", accent: "uk" })}
-              />
-              <SelectPill
-                label="US"
-                checked={english && settings.accent === "us"}
-                onClick={() => update({ audioLanguage: "english", accent: "us" })}
-              />
-              {hinglishAvailable ? (
-                INDIAN_LANGUAGE_OPTIONS.map(({ language, label }) => (
-                  <SelectPill
-                    key={language}
-                    label={label}
-                    checked={settings.audioLanguage === language}
-                    onClick={() => update({ audioLanguage: language })}
-                  />
-                ))
-              ) : null}
-            </div>
-            <p className="mt-2 text-[0.6875rem] leading-4" style={{ color: theme.dark }}>
-              {english
-                ? "English accents apply from the next spoken segment. Language changes apply from your next question."
-                : "The tutor speaks your selected language with English maths and subject terms. The board stays in English. Switching language applies from your next question."}
-            </p>
-          </SettingsSection>
-
           <SettingsSection>
             <SectionLabel icon={Captions}>Subtitles</SectionLabel>
             <ToggleRow

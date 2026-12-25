@@ -1912,6 +1912,18 @@ export function TutorSessionShell({
       compact={isMobile}
       familiarity={settings.familiarity}
       onFamiliarityChange={(familiarity) => setSettings((c) => ({ ...c, familiarity }))}
+      audioLanguage={settings.audioLanguage}
+      accent={settings.accent}
+      speedMultiplier={settings.speedMultiplier}
+      hinglishAvailable={hinglishAvailable}
+      onVoiceChoice={(choice) =>
+        setSettings((c) => ({
+          ...c,
+          audioLanguage: choice.audioLanguage,
+          accent: choice.accent ?? c.accent,
+        }))
+      }
+      onSpeedChange={(speedMultiplier) => setSettings((c) => ({ ...c, speedMultiplier }))}
       canMark={canMark}
       markingArmed={marking.armed}
       marks={marking.marks}
@@ -2237,6 +2249,20 @@ export function TutorSessionShell({
                     familiarity={settings.familiarity}
                     onFamiliarityChange={(familiarity) =>
                       setSettings((c) => ({ ...c, familiarity }))
+                    }
+                    audioLanguage={settings.audioLanguage}
+                    accent={settings.accent}
+                    speedMultiplier={settings.speedMultiplier}
+                    hinglishAvailable={hinglishAvailable}
+                    onVoiceChoice={(choice) =>
+                      setSettings((c) => ({
+                        ...c,
+                        audioLanguage: choice.audioLanguage,
+                        accent: choice.accent ?? c.accent,
+                      }))
+                    }
+                    onSpeedChange={(speedMultiplier) =>
+                      setSettings((c) => ({ ...c, speedMultiplier }))
                     }
                     greeting={
                       accountMe?.profile
@@ -2724,7 +2750,6 @@ export function TutorSessionShell({
             } : undefined}
             settings={settings}
             onSettingsChange={setSettings}
-            hinglishAvailable={hinglishAvailable}
           />
         ) : null}
         <OutOfCreditsDialog

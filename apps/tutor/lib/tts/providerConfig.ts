@@ -11,14 +11,14 @@ export const CARTESIA_VERSION = "2026-08-14";
  * Per-accent env overrides below still win over these defaults.
  */
 const DEFAULT_CARTESIA_VOICES: Partial<Record<TutorVoiceKey, string>> = {
-  /** Simi (formerly Indian Lady): native Indian English. */
-  "en-IN": "3b554273-4299-48b9-9aaf-eefd438e3941",
+  /** Krishna: native Indian English, easygoing conversational delivery. */
+  "en-IN": "c63361f8-d142-4c62-8da7-8f8149d973d6",
   /** Courtney: native British English, measured delivery for complex information. */
   "en-GB": "16a4052e-1f11-47ac-95f5-9330bee062f9",
   /** Clara: native General American, precise enunciation for instructions. */
   "en-US": "01eaafa9-308a-4276-a017-6ab0cf061b1f",
-  /** No Hindi-native default yet; keeps the previous Indian-voice fallback. */
-  "hi-IN": "3b554273-4299-48b9-9aaf-eefd438e3941",
+  /** No Hindi-native Cartesia default; falls back to the Indian English voice. */
+  "hi-IN": "c63361f8-d142-4c62-8da7-8f8149d973d6",
 };
 const VOICE_SUFFIXES: Partial<Record<TutorVoiceKey, string>> = {
   "en-IN": "",
