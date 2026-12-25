@@ -46,7 +46,10 @@ function sourceDefinesSymbol(foreground: string, symbol: "A" | "B", meaning: Reg
 }
 
 function symbolicBindingPlot(actionText: string, foreground: string): boolean {
-  if (!bindingRatio.test(actionText) || !(massWords.test(actionText) || againstMassSymbol.test(actionText))) return false;
+  // The symbols may appear after an exclusion such as "without B/A against A".
+  // Count the plot only when those mentions themselves remain requested.
+  if (!positiveObject(actionText, bindingRatio) ||
+      !(positiveObject(actionText, massWords) || positiveObject(actionText, againstMassSymbol))) return false;
   // B/A is binding energy per nucleon only when B is the total binding energy.
   // A source that already defines B as the per-nucleon quantity is a different plot.
   return sourceDefinesSymbol(foreground, "B", totalBindingEnergyWords) &&
@@ -59,10 +62,10 @@ function request(question: string): BindingRequest | null {
   const current = readSourceDrawingRequests(question).find(action => action.scope === "current" &&
     ["draw", "sketch", "plot", "graph", "show"].includes(action.action) &&
     (positiveObject(action.text, bindingWords) ||
-      bindingWords.test(foreground) && bindingRatio.test(action.text) ||
+      bindingWords.test(foreground) && positiveObject(action.text, bindingRatio) ||
       symbolicBindingPlot(action.text, foreground)) &&
     (positiveObject(action.text, massWords) ||
-      massWords.test(foreground) && againstMassSymbol.test(action.text) ||
+      massWords.test(foreground) && positiveObject(action.text, againstMassSymbol) ||
       symbolicBindingPlot(action.text, foreground)));
   return current ? { question, claimId: `source_binding_observable_${current.start}` } : null;
 }
