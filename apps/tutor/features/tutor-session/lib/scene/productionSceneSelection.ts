@@ -5,6 +5,7 @@
 import {
   compileGeneratedSceneGuide, validateTurnPlanV3, validatePlanOwnedSceneTruth, validatePublicAtomicSceneAdmission, validateSubmittedCoulombSceneTruth,
   validateAtomicSourceBinding, validateSourceObservableUnitObligations, sourceRequestedViewEligibility, sourceDirectedDisplayIssues,
+  isAtomicTransitionStem, isChemistryStem, readEnergyLevelSource,
   MECHANICS_OPERATORS, validateMechanicsSceneSourceBinding, withMechanicsSceneSource, type GeneratedSceneGuide,
   prepareVerifiedParts, prepareVerifiedCircularParts, normalizeVerifiedPartsInputs, deferVerifiedAnswerLabels, type DiagramYieldPolicy,
   withCurveLabelPlacement,
@@ -87,7 +88,20 @@ export function deriveSceneGate(input: ProductionSceneInput): ProductionSceneGat
     visualRequirement: resolveVisualRequirement(input.turnPlan.visualRequirement, input.visualNeedDecision,
       questionRequiresVisual(question), sceneCapabilities.hasSourceProgram === true),
   };
-  const chemistryLane = sceneCapabilities.families.some(isChemistrySceneFamily) || isChemistryQuestion(question);
+  const chemistryFamilies = sceneCapabilities.families.filter(isChemistrySceneFamily);
+  const classifiedAsChemistry = chemistryFamilies.length > 0 || isChemistryQuestion(question);
+  let sharedAtomicLevelRequest = false;
+  // Orbital-family support also registers classical atomic radiation. A
+  // requested hydrogenic energy-level view with no chemistry-specific cue
+  // still needs the shared scene search when the deterministic builder
+  // cannot represent every requested view.
+  if (chemistryFamilies.length === 1 && chemistryFamilies[0] === "chem_orbital" &&
+      !isChemistryStem(question) && isAtomicTransitionStem(question)) {
+    const energy = readEnergyLevelSource(question);
+    sharedAtomicLevelRequest = energy.requested && energy.physical && energy.supported && energy.hydrogenic &&
+      !energy.unprovedStates && energy.axis !== null;
+  }
+  const chemistryLane = classifiedAsChemistry && !sharedAtomicLevelRequest;
   const shouldPlanExactScene = planningTurnPlan.visualRequirement !== "none" && !chemistryLane;
   // The planner request keeps main's archetype choice (prompt guidance and
   // whether to call the planner), so strict is exactly main's request.
@@ -116,6 +130,18 @@ export function deriveSceneGate(input: ProductionSceneInput): ProductionSceneGat
     `Figure: ${archetypeSpec.label}. It must contain entities with roles: ${archetypeSpec.contract.roles.join(", ")}` +
       (archetypeSpec.contract.operators?.length ? `; use ${archetypeSpec.contract.operators.join(", ")}` : "") + ".",
   ] : [];
+  // Shared hydrogenic requests still classify as chem_orbital, which otherwise
+  // tells the planner to decline every non-graph figure. Keep the physics
+  // operators and replace that chemistry-only instruction for this route.
+  const chemistryPlannerDecline = /Return visualDecision text_only unless the question is a plotted graph/;
+  const sharedAtomicGuidance =
+    "Keep the requested orbits and energy levels as distinct views. Draw the Bohr orbits as circles around the nucleus, and draw the separate energy-level view on its own axis.";
+  const planningGuidance = sharedAtomicLevelRequest
+    ? [...sceneCapabilities.planningGuidance.filter(item => !chemistryPlannerDecline.test(item)), sharedAtomicGuidance]
+    : sceneCapabilities.planningGuidance;
+  const constructionOperators = sharedAtomicLevelRequest
+    ? [...new Set([...sceneCapabilities.constructionOperators, "circle", "axes", "segment"])]
+    : sceneCapabilities.constructionOperators;
   return {
     turnPlan: planningTurnPlan, sceneCapabilities, chemistryLane, shouldPlanExactScene,
     shouldAttemptLlmScene, families: sceneCapabilities.families, archetypeId: earlyArchetype?.id ?? null,
@@ -128,9 +154,9 @@ export function deriveSceneGate(input: ProductionSceneInput): ProductionSceneGat
     } : {
       conversationContext: planContext,
       ...(sceneCapabilities.families.length > 0 || sceneCapabilities.hasSourceProgram ? {
-        constructionOperators: sceneCapabilities.constructionOperators,
+        constructionOperators,
         proofPredicates: sceneCapabilities.proofPredicates,
-        planningGuidance: [...sceneCapabilities.planningGuidance, ...archetypeGuidance],
+        planningGuidance: [...planningGuidance, ...archetypeGuidance],
       } : archetypeGuidance.length > 0 ? { planningGuidance: archetypeGuidance } : {}),
     },
   };

@@ -1,6 +1,6 @@
 import { unwrapMathMarkup } from "@heytutor/drawing";
 import type { TurnPlanV3 } from "../contracts/contractsV3";
-import { readSourceDrawingRequests } from "../document/sourceRequestScope";
+import { readSourceDrawingRequests, sourceUnquotedText } from "../document/sourceRequestScope";
 import { sourceFigureForegroundContext } from "../chemistry/figureSourceOwnership";
 import { parseMathExpression } from "../math/expression";
 import type { SceneConstruction, SceneDocument, SceneIssue } from "../types";
@@ -21,8 +21,11 @@ export interface SourceBindingPlotProof {
 export const SOURCE_BINDING_OBSERVABLE = "source_binding_observable";
 const X_TITLES = ["A", "Mass number A", "Mass number"] as const;
 const Y_TITLES = ["B/A", "BE/A", "E_b/A", "E_bind/A", "Binding energy per nucleon", "Binding energy/nucleon"] as const;
-const bindingWords = /\bbinding[\s-]+energy\s*(?:per|\/)\s*nucleon\b/i;
+const bindingWords = /\bbinding[\s‐‑–-]+energy[\s‐‑–-]*(?:per[\s‐‑–-]+|\/[\s‐‑–-]*)nucleon\b/i;
+const totalBindingEnergyWords = /\b(?:total[\s‐‑–-]+)?(?:nuclear[\s‐‑–-]+)?binding[\s‐‑–-]+energy\b(?![\s‐‑–-]*(?:per[\s‐‑–-]+|\/[\s‐‑–-]*)nucleon)/i;
 const massWords = /\bmass[\s-]+number\b/i;
+const bindingRatio = /\b(?:BE|B)\s*\/\s*A\b/;
+const againstMassSymbol = /\b(?:against|versus|vs\.?)\s+A\b/i;
 const finite = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
 const record = (value: unknown): value is Record<string, unknown> => Boolean(value) && typeof value === "object" && !Array.isArray(value);
 const sameQuestion = (left: string, right: string) => left.trim().toLowerCase().replace(/\s+/g, " ") === right.trim().toLowerCase().replace(/\s+/g, " ");
@@ -30,18 +33,48 @@ const sameQuestion = (left: string, right: string) => left.trim().toLowerCase().
 function positiveObject(body: string, expression: RegExp): boolean {
   const match = expression.exec(body);
   if (!match) return false;
-  const prefix = body.slice(0, match.index);
+  // Closed asides and scale notes qualify a drawing. They do not exclude a
+  // later coordinated object such as "and B/A against A". Keep exclusions
+  // active across lists such as "without extra labels or B/A against A".
+  const prefix = body.slice(0, match.index)
+    .replace(/\([^)]*\)/g, " ")
+    .replace(/\bnot\s+(?:necessarily\s+)?(?:drawn\s+)?to\s+scale\b/gi, " ");
   const excluded = [...prefix.matchAll(/\b(?:without|excluding|except|omit(?:ting)?|no|not)\b/gi)].at(-1)?.index ?? -1;
   const resumed = [...prefix.matchAll(/\b(?:with|but|instead|rather|however)\b/gi)].at(-1)?.index ?? -1;
   return excluded <= resumed;
 }
 
+function sourceDefinesSymbol(foreground: string, symbol: "A" | "B", meaning: RegExp): boolean {
+  const defined = new RegExp(`\\b${symbol}\\b\\s*(?:is|be|=|:|denotes|stands for|means)\\s+(?:the\\s+)?([^.;]{0,80})`, "i");
+  const match = defined.exec(foreground);
+  return Boolean(match && meaning.test(match[1]!));
+}
+
+function symbolicBindingPlot(actionText: string, foreground: string): boolean {
+  // The symbols may appear after an exclusion such as "without B/A against A".
+  // Count the plot only when those mentions themselves remain requested.
+  if (!positiveObject(actionText, bindingRatio) ||
+      !(positiveObject(actionText, massWords) || positiveObject(actionText, againstMassSymbol))) return false;
+  // B/A is binding energy per nucleon only when B is the total binding energy.
+  // A source that already defines B as the per-nucleon quantity is a different plot.
+  return sourceDefinesSymbol(foreground, "B", totalBindingEnergyWords) &&
+    !sourceDefinesSymbol(foreground, "B", bindingWords) &&
+    (sourceDefinesSymbol(foreground, "A", massWords) || massWords.test(foreground));
+}
+
 function request(question: string): BindingRequest | null {
   const foreground = sourceFigureForegroundContext(question);
-  const current = readSourceDrawingRequests(question).find(action => action.scope === "current" &&
-    ["draw", "sketch", "plot", "graph", "show"].includes(action.action) &&
-    (positiveObject(action.text, bindingWords) || bindingWords.test(foreground) && /\b(?:BE|B)\s*\/\s*A\b/.test(action.text)) &&
-    (positiveObject(action.text, massWords) || massWords.test(foreground) && /\b(?:against|versus|vs\.?)\s+A\b/.test(action.text)));
+  const current = readSourceDrawingRequests(question).find(action => {
+    if (action.scope !== "current" || !["draw", "sketch", "plot", "graph", "show"].includes(action.action)) return false;
+    // Quoted captions are display text, not requested objects.
+    const text = sourceUnquotedText(action.text);
+    return (positiveObject(text, bindingWords) ||
+      bindingWords.test(foreground) && positiveObject(text, bindingRatio) ||
+      symbolicBindingPlot(text, foreground)) &&
+    (positiveObject(text, massWords) ||
+      massWords.test(foreground) && positiveObject(text, againstMassSymbol) ||
+      symbolicBindingPlot(text, foreground));
+  });
   return current ? { question, claimId: `source_binding_observable_${current.start}` } : null;
 }
 
@@ -98,10 +131,17 @@ function planAxisMeaningAgrees(plan: TurnPlanV3 | null | undefined, axes: SceneC
   }
   return true;
 }
+function visibleBindingTitle(value: unknown, key: "xLabel" | "yLabel"): boolean {
+  if (sourceBindingAxisTitleMatches(value, key)) return true;
+  if (typeof value !== "string") return false;
+  // Visible labels may carry a unit; proof titles stay exact.
+  const stripped = unwrapMathMarkup(value).normalize("NFKC").replace(/\s*\([^)]*\)\s*$/u, "").trim();
+  return stripped.length > 0 && stripped !== value.trim() && sourceBindingAxisTitleMatches(stripped, key);
+}
 function curveClaimsBinding(curve: SceneConstruction, document: SceneDocument): boolean {
   return document.entities.filter(entity => curve.outputs.includes(entity.id)).some(entity =>
     /^(?:bindingcurve|bindingenergycurve|bindingpernucleoncurve|bindingenergypernucleon)$/.test((entity.role ?? "").toLowerCase().replace(/[\s_-]/g, "")) ||
-    sourceBindingAxisTitleMatches(entity.label, "yLabel"));
+    visibleBindingTitle(entity.label, "yLabel"));
 }
 /** Existing Cartesian figures can state the ordinate-abscissa pair on the
  * owning axes entity instead of separate title fields. Resolve only complete
@@ -125,8 +165,36 @@ function owningAxes(curve: SceneConstruction, document: SceneDocument): SceneCon
   return axes.length === 1 ? axes[0]! : null;
 }
 function bindingCurves(document: SceneDocument): SceneConstruction[] {
-  return document.constructions.filter(curve => curve.operator === "function_curve" &&
-    (curveClaimsBinding(curve, document) || sourceBindingAxisTitleMatches(owningAxes(curve, document)?.inputs.yLabel, "yLabel")));
+  return document.constructions.filter(curve => {
+    if (curve.operator !== "function_curve") return false;
+    if (curveClaimsBinding(curve, document)) return true;
+    const axes = owningAxes(curve, document);
+    if (!axes) return false;
+    if (visibleBindingTitle(axes.inputs.yLabel, "yLabel")) return true;
+    const titles = bindingAxesTitles(axes, document);
+    return Boolean(titles && sourceBindingAxisTitleMatches(titles.yLabel, "yLabel") &&
+      sourceBindingAxisTitleMatches(titles.xLabel, "xLabel"));
+  });
+}
+
+/** A graph of binding energy per nucleon does not represent the rest-energy
+ * levels before and after a nuclear process. Check the actual plotted
+ * observable even when an older family has no provenance tag. */
+export function validateBindingPlotPurpose(document: SceneDocument, question: string): SceneIssue[] {
+  const curves = bindingCurves(document);
+  if (!curves.length || request(question)) return [];
+  const restEnergyView = readSourceDrawingRequests(question).some(action => {
+    if (action.scope !== "current" || !["draw", "sketch", "plot", "graph", "show"].includes(action.action)) return false;
+    const text = sourceUnquotedText(action.text);
+    return positiveObject(text, /\brest[ -]+energ(?:y|ies)\b/i) &&
+      /\b(?:states?|levels?|before|after|initial|final|separated|bound)\b/i.test(text);
+  });
+  if (!restEnergyView) return [];
+  return curves.map(curve => ({
+    code: "binding_plot_rest_energy_view_mismatch", severity: "fatal", failureKind: "truth",
+    constructionId: curve.id, entityIds: curve.outputs,
+    message: "The requested rest-energy states need their own energy comparison. Binding energy per nucleon against mass number is a different observable.",
+  }));
 }
 
 function model(curve: SceneConstruction) {
