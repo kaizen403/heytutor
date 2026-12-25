@@ -191,6 +191,10 @@ function BarMenu({
       setStyle(placeMenu(trigger, menuRef.current));
     };
     place();
+    const selected =
+      menuRef.current?.querySelector<HTMLElement>('[aria-selected="true"]') ??
+      menuRef.current?.querySelector<HTMLElement>('[role="option"]');
+    selected?.focus({ preventScroll: true });
     window.addEventListener("resize", place);
     window.addEventListener("scroll", place, true);
     return () => {
@@ -272,7 +276,7 @@ export function LessonLanguagePicker({
   const selectEnglish = useCallback(
     (nextAccent: TutorAccent) => {
       onChange({ audioLanguage: "english", accent: nextAccent });
-      close(false);
+      close(true);
     },
     [close, onChange],
   );
@@ -280,7 +284,7 @@ export function LessonLanguagePicker({
   const selectLanguage = useCallback(
     (language: TutorAudioLanguage) => {
       onChange({ audioLanguage: language });
-      close(false);
+      close(true);
     },
     [close, onChange],
   );
@@ -341,7 +345,7 @@ export function LessonSpeedPicker({
   const select = useCallback(
     (speed: number) => {
       onChange(speed);
-      close(false);
+      close(true);
     },
     [close, onChange],
   );

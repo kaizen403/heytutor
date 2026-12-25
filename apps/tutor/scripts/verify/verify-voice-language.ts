@@ -190,6 +190,12 @@ assert(
     lessonBarPickers.includes('position: "fixed"'),
   "lesson-bar menus must portal out of the short-screen composer so they are not clipped",
 );
+assert(
+  lessonBarPickers.includes('querySelector<HTMLElement>(\'[aria-selected="true"]\')') &&
+    lessonBarPickers.includes("selected?.focus({ preventScroll: true })") &&
+    lessonBarPickers.includes("close(true)"),
+  "opening a portaled picker must move focus into the menu and return it after a choice",
+);
 
 const settingsScreen = readFileSync(
   resolve(root, "features/account/SettingsScreen.tsx"),
