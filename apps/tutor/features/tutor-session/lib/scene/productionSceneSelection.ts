@@ -130,6 +130,18 @@ export function deriveSceneGate(input: ProductionSceneInput): ProductionSceneGat
     `Figure: ${archetypeSpec.label}. It must contain entities with roles: ${archetypeSpec.contract.roles.join(", ")}` +
       (archetypeSpec.contract.operators?.length ? `; use ${archetypeSpec.contract.operators.join(", ")}` : "") + ".",
   ] : [];
+  // Shared hydrogenic requests still classify as chem_orbital, which otherwise
+  // tells the planner to decline every non-graph figure. Keep the physics
+  // operators and replace that chemistry-only instruction for this route.
+  const chemistryPlannerDecline = /Return visualDecision text_only unless the question is a plotted graph/;
+  const sharedAtomicGuidance =
+    "Keep the requested orbits and energy levels as distinct views. Draw the Bohr orbits as circles around the nucleus, and draw the separate energy-level view on its own axis.";
+  const planningGuidance = sharedAtomicLevelRequest
+    ? [...sceneCapabilities.planningGuidance.filter(item => !chemistryPlannerDecline.test(item)), sharedAtomicGuidance]
+    : sceneCapabilities.planningGuidance;
+  const constructionOperators = sharedAtomicLevelRequest
+    ? [...new Set([...sceneCapabilities.constructionOperators, "circle", "axes", "segment"])]
+    : sceneCapabilities.constructionOperators;
   return {
     turnPlan: planningTurnPlan, sceneCapabilities, chemistryLane, shouldPlanExactScene,
     shouldAttemptLlmScene, families: sceneCapabilities.families, archetypeId: earlyArchetype?.id ?? null,
@@ -142,9 +154,9 @@ export function deriveSceneGate(input: ProductionSceneInput): ProductionSceneGat
     } : {
       conversationContext: planContext,
       ...(sceneCapabilities.families.length > 0 || sceneCapabilities.hasSourceProgram ? {
-        constructionOperators: sceneCapabilities.constructionOperators,
+        constructionOperators,
         proofPredicates: sceneCapabilities.proofPredicates,
-        planningGuidance: [...sceneCapabilities.planningGuidance, ...archetypeGuidance],
+        planningGuidance: [...planningGuidance, ...archetypeGuidance],
       } : archetypeGuidance.length > 0 ? { planningGuidance: archetypeGuidance } : {}),
     },
   };

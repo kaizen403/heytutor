@@ -22,7 +22,10 @@ export const SOURCE_BINDING_OBSERVABLE = "source_binding_observable";
 const X_TITLES = ["A", "Mass number A", "Mass number"] as const;
 const Y_TITLES = ["B/A", "BE/A", "E_b/A", "E_bind/A", "Binding energy per nucleon", "Binding energy/nucleon"] as const;
 const bindingWords = /\bbinding[\s‐‑–-]+energy[\s‐‑–-]*(?:per[\s‐‑–-]+|\/[\s‐‑–-]*)nucleon\b/i;
+const totalBindingEnergyWords = /\b(?:total[\s‐‑–-]+)?(?:nuclear[\s‐‑–-]+)?binding[\s‐‑–-]+energy\b(?![\s‐‑–-]*(?:per[\s‐‑–-]+|\/[\s‐‑–-]*)nucleon)/i;
 const massWords = /\bmass[\s-]+number\b/i;
+const bindingRatio = /\b(?:BE|B)\s*\/\s*A\b/;
+const againstMassSymbol = /\b(?:against|versus|vs\.?)\s+A\b/i;
 const finite = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
 const record = (value: unknown): value is Record<string, unknown> => Boolean(value) && typeof value === "object" && !Array.isArray(value);
 const sameQuestion = (left: string, right: string) => left.trim().toLowerCase().replace(/\s+/g, " ") === right.trim().toLowerCase().replace(/\s+/g, " ");
@@ -36,12 +39,31 @@ function positiveObject(body: string, expression: RegExp): boolean {
   return excluded <= resumed;
 }
 
+function sourceDefinesSymbol(foreground: string, symbol: "A" | "B", meaning: RegExp): boolean {
+  const defined = new RegExp(`\\b${symbol}\\b\\s*(?:is|be|=|:|denotes|stands for|means)\\s+(?:the\\s+)?([^.;]{0,80})`, "i");
+  const match = defined.exec(foreground);
+  return Boolean(match && meaning.test(match[1]!));
+}
+
+function symbolicBindingPlot(actionText: string, foreground: string): boolean {
+  if (!bindingRatio.test(actionText) || !(massWords.test(actionText) || againstMassSymbol.test(actionText))) return false;
+  // B/A is binding energy per nucleon only when B is the total binding energy.
+  // A source that already defines B as the per-nucleon quantity is a different plot.
+  return sourceDefinesSymbol(foreground, "B", totalBindingEnergyWords) &&
+    !sourceDefinesSymbol(foreground, "B", bindingWords) &&
+    (sourceDefinesSymbol(foreground, "A", massWords) || massWords.test(foreground));
+}
+
 function request(question: string): BindingRequest | null {
   const foreground = sourceFigureForegroundContext(question);
   const current = readSourceDrawingRequests(question).find(action => action.scope === "current" &&
     ["draw", "sketch", "plot", "graph", "show"].includes(action.action) &&
-    (positiveObject(action.text, bindingWords) || bindingWords.test(foreground) && /\b(?:BE|B)\s*\/\s*A\b/.test(action.text)) &&
-    (positiveObject(action.text, massWords) || massWords.test(foreground) && /\b(?:against|versus|vs\.?)\s+A\b/.test(action.text)));
+    (positiveObject(action.text, bindingWords) ||
+      bindingWords.test(foreground) && bindingRatio.test(action.text) ||
+      symbolicBindingPlot(action.text, foreground)) &&
+    (positiveObject(action.text, massWords) ||
+      massWords.test(foreground) && againstMassSymbol.test(action.text) ||
+      symbolicBindingPlot(action.text, foreground)));
   return current ? { question, claimId: `source_binding_observable_${current.start}` } : null;
 }
 
@@ -98,10 +120,17 @@ function planAxisMeaningAgrees(plan: TurnPlanV3 | null | undefined, axes: SceneC
   }
   return true;
 }
+function visibleBindingTitle(value: unknown, key: "xLabel" | "yLabel"): boolean {
+  if (sourceBindingAxisTitleMatches(value, key)) return true;
+  if (typeof value !== "string") return false;
+  // Visible labels may carry a unit; proof titles stay exact.
+  const stripped = unwrapMathMarkup(value).normalize("NFKC").replace(/\s*\([^)]*\)\s*$/u, "").trim();
+  return stripped.length > 0 && stripped !== value.trim() && sourceBindingAxisTitleMatches(stripped, key);
+}
 function curveClaimsBinding(curve: SceneConstruction, document: SceneDocument): boolean {
   return document.entities.filter(entity => curve.outputs.includes(entity.id)).some(entity =>
     /^(?:bindingcurve|bindingenergycurve|bindingpernucleoncurve|bindingenergypernucleon)$/.test((entity.role ?? "").toLowerCase().replace(/[\s_-]/g, "")) ||
-    sourceBindingAxisTitleMatches(entity.label, "yLabel"));
+    visibleBindingTitle(entity.label, "yLabel"));
 }
 /** Existing Cartesian figures can state the ordinate-abscissa pair on the
  * owning axes entity instead of separate title fields. Resolve only complete
@@ -125,8 +154,16 @@ function owningAxes(curve: SceneConstruction, document: SceneDocument): SceneCon
   return axes.length === 1 ? axes[0]! : null;
 }
 function bindingCurves(document: SceneDocument): SceneConstruction[] {
-  return document.constructions.filter(curve => curve.operator === "function_curve" &&
-    (curveClaimsBinding(curve, document) || sourceBindingAxisTitleMatches(owningAxes(curve, document)?.inputs.yLabel, "yLabel")));
+  return document.constructions.filter(curve => {
+    if (curve.operator !== "function_curve") return false;
+    if (curveClaimsBinding(curve, document)) return true;
+    const axes = owningAxes(curve, document);
+    if (!axes) return false;
+    if (visibleBindingTitle(axes.inputs.yLabel, "yLabel")) return true;
+    const titles = bindingAxesTitles(axes, document);
+    return Boolean(titles && sourceBindingAxisTitleMatches(titles.yLabel, "yLabel") &&
+      sourceBindingAxisTitleMatches(titles.xLabel, "xLabel"));
+  });
 }
 
 /** A graph of binding energy per nucleon does not represent the rest-energy

@@ -37,7 +37,28 @@ async function main() {
   assert(validatePublicAtomicSceneAdmission(forged, question).some(issue => issue.code === "binding_plot_rest_energy_view_mismatch"),
     "the actual observable must still be checked without a provenance tag");
 
+  const generic = structuredClone(forged);
+  const curveEntity = generic.entities.find(entity => entity.id === "curve");
+  const axesEntity = generic.entities.find(entity => entity.id === "axes");
+  assert(curveEntity && axesEntity);
+  curveEntity.role = "polyline";
+  function hasPurposeMismatch(document: SceneDocument, asked: string) {
+    return validatePublicAtomicSceneAdmission(document, asked).some(issue => issue.code === "binding_plot_rest_energy_view_mismatch");
+  }
+  assert(hasPurposeMismatch(generic, question), "a generic role cannot conceal the visible binding plot");
+  const unlabeledCurve = { ...generic, entities: generic.entities.map(entity =>
+    entity.id === "curve" ? { ...entity, label: undefined } : entity) };
+  assert(hasPurposeMismatch(unlabeledCurve, question), "the owning axes pair identifies the wrong plot");
+  const unlabeledAxes = structuredClone(generic);
+  delete unlabeledAxes.entities.find(entity => entity.id === "axes")!.label;
+  assert(hasPurposeMismatch(unlabeledAxes, question), "a unit-bearing curve label identifies the wrong plot");
+  assert(!hasPurposeMismatch({ ...generic, entities: generic.entities.map(entity =>
+    entity.id === "curve" ? { ...entity, label: "Total energy (MeV)" }
+      : entity.id === "axes" ? { ...entity, label: undefined } : entity) }, question),
+    "unrelated energy curves stay outside this guard");
+
   for (const asked of [
+    "Here B is the total nuclear binding energy and A is the mass number. Draw the initial and final nuclear rest-energy states. Also plot B/A against A.",
     "Explain what the mass defect means. Draw the binding energy per nucleon against mass number.",
     "Do not draw nuclear rest-energy states. Sketch binding energy per nucleon against mass number.",
     "Draw the initial and final rest-energy states. Separately sketch binding energy per nucleon against mass number.",
@@ -47,11 +68,17 @@ async function main() {
     const view = { ...diagram, source: { ...diagram.source, question: asked } };
     assert(!validatePublicAtomicSceneAdmission(view, asked).some(issue => issue.code === "binding_plot_rest_energy_view_mismatch"), asked);
   }
+  for (const asked of [
+    "Here B is the total nuclear binding energy and A is the mass number. Draw the initial and final nuclear rest-energy states. Do not plot B/A against A.",
+    "Here B is the total nuclear binding energy and A is the mass number. Draw the initial and final nuclear rest-energy states. Also plot B/A against time.",
+    "Draw the initial and final nuclear rest-energy states. Also plot B/A against A.",
+  ]) assert(hasPurposeMismatch(diagram, asked), asked);
   const underspecified = structuredClone(diagram);
   const plotted = underspecified.constructions.find(step => step.operator === "function_curve");
   assert(plotted);
   underspecified.entities.find(entity => entity.id === plotted.outputs[0])!.role = "polyline";
   delete underspecified.entities.find(entity => entity.id === plotted.outputs[0])!.label;
+  delete underspecified.entities.find(entity => entity.id === "axes")!.label;
   for (const phrase of ["binding energy per nucleon", "binding-energy-per-nucleon", "binding‑energy‑per‑nucleon"]) {
     const asked = `Sketch the empirical ${phrase} curve against mass number.`;
     underspecified.source.question = asked;
