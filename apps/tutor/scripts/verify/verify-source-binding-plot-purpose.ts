@@ -59,6 +59,8 @@ async function main() {
 
   for (const asked of [
     "Here B is the total nuclear binding energy and A is the mass number. Draw the initial and final nuclear rest-energy states. Also plot B/A against A.",
+    "Here B is the total nuclear binding energy and A is the mass number. Draw the initial and final nuclear rest-energy states (not to scale) and B/A against A.",
+    "Here B is the total nuclear binding energy and A is the mass number. Draw the initial and final nuclear rest-energy states, not to scale, and B/A against A.",
     "Explain what the mass defect means. Draw the binding energy per nucleon against mass number.",
     "Do not draw nuclear rest-energy states. Sketch binding energy per nucleon against mass number.",
     "Draw the initial and final rest-energy states. Separately sketch binding energy per nucleon against mass number.",

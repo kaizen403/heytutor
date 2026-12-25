@@ -33,9 +33,13 @@ const sameQuestion = (left: string, right: string) => left.trim().toLowerCase().
 function positiveObject(body: string, expression: RegExp): boolean {
   const match = expression.exec(body);
   if (!match) return false;
-  const prefix = body.slice(0, match.index);
+  // Closed asides and scale notes qualify a drawing. They do not exclude a
+  // later coordinated object such as "and B/A against A".
+  const prefix = body.slice(0, match.index)
+    .replace(/\([^)]*\)/g, " ")
+    .replace(/\bnot\s+(?:necessarily\s+)?(?:drawn\s+)?to\s+scale\b/gi, " ");
   const excluded = [...prefix.matchAll(/\b(?:without|excluding|except|omit(?:ting)?|no|not)\b/gi)].at(-1)?.index ?? -1;
-  const resumed = [...prefix.matchAll(/\b(?:with|but|instead|rather|however)\b/gi)].at(-1)?.index ?? -1;
+  const resumed = [...prefix.matchAll(/\b(?:with|but|instead|rather|however|and|or)\b/gi)].at(-1)?.index ?? -1;
   return excluded <= resumed;
 }
 
