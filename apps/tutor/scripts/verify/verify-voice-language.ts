@@ -196,6 +196,10 @@ assert(
     lessonBarPickers.includes("close(true)"),
   "opening a portaled picker must move focus into the menu and return it after a choice",
 );
+assert(
+  lessonBarPickers.includes("window.innerWidth - width - MENU_EDGE_PX"),
+  "lesson-bar menus must stay on screen when the trigger sits near the left edge",
+);
 
 const settingsScreen = readFileSync(
   resolve(root, "features/account/SettingsScreen.tsx"),

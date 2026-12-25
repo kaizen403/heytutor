@@ -71,7 +71,10 @@ function placeMenu(trigger: HTMLElement, menu: HTMLElement | null): CSSPropertie
   const openUp = spaceAbove >= Math.min(estimatedHeight, 160) || spaceAbove >= spaceBelow;
   const maxHeight = Math.max(120, Math.min(MENU_MAX_HEIGHT_PX, openUp ? spaceAbove : spaceBelow));
   const width = Math.min(MENU_WIDTH_PX, window.innerWidth - MENU_EDGE_PX * 2);
-  const right = Math.max(MENU_EDGE_PX, window.innerWidth - rect.right);
+  const right = Math.min(
+    window.innerWidth - width - MENU_EDGE_PX,
+    Math.max(MENU_EDGE_PX, window.innerWidth - rect.right),
+  );
   return {
     position: "fixed",
     right,
