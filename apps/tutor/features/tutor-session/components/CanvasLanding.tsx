@@ -5,8 +5,9 @@ import { RefreshCw } from "lucide-react";
 import { Brand } from "@/components/brand/Brand";
 import { LANDING_PROMPT } from "@/lib/site";
 import { useIsMobile } from "@/lib/client/useMediaQuery";
-import type { SubjectFamiliarity } from "@heytutor/tutor-core";
+import type { SubjectFamiliarity, TutorAccent, TutorAudioLanguage } from "@heytutor/tutor-core";
 import { InputBar, type InputBarProps } from "@/features/tutor-session/components/InputBar";
+import type { LessonVoiceChoice } from "@/features/tutor-session/components/LessonBarPickers";
 import { LandingDoodles } from "@/features/tutor-session/components/LandingDoodles";
 import type { BillingFailure } from "@/lib/billing/billingClient";
 
@@ -26,6 +27,12 @@ export interface CanvasLandingProps {
   /** How well the student knows this topic; chosen per question in the bar. */
   familiarity?: SubjectFamiliarity;
   onFamiliarityChange?: (level: SubjectFamiliarity) => void;
+  audioLanguage?: TutorAudioLanguage;
+  accent?: TutorAccent;
+  speedMultiplier?: number;
+  hinglishAvailable?: boolean;
+  onVoiceChoice?: (choice: LessonVoiceChoice) => void;
+  onSpeedChange?: (speed: number) => void;
   greeting?: string;
   goalLabel?: string | null;
   billingNotice?: BillingFailure | null;
@@ -41,6 +48,12 @@ export function CanvasLanding({
   onOpenSettings,
   familiarity,
   onFamiliarityChange,
+  audioLanguage,
+  accent,
+  speedMultiplier,
+  hinglishAvailable = false,
+  onVoiceChoice,
+  onSpeedChange,
   greeting,
   goalLabel,
   billingNotice = null,
@@ -87,6 +100,12 @@ export function CanvasLanding({
           onOpenSettings={onOpenSettings}
           familiarity={familiarity}
           onFamiliarityChange={onFamiliarityChange}
+          audioLanguage={audioLanguage}
+          accent={accent}
+          speedMultiplier={speedMultiplier}
+          hinglishAvailable={hinglishAvailable}
+          onVoiceChoice={onVoiceChoice}
+          onSpeedChange={onSpeedChange}
           billingNotice={billingNotice}
           onUpgrade={onUpgrade}
           onBillingFailure={onBillingFailure}

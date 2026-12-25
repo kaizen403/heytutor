@@ -4,7 +4,12 @@ import { markPhotoQuestion } from "../lib/input/questionSource";
 
 import { figureQuestionNote } from "@/lib/scene/figureQuestion";
 import { Highlighter, Settings } from "lucide-react";
-import { resolveApiUrl, type SubjectFamiliarity } from "@heytutor/tutor-core";
+import {
+  resolveApiUrl,
+  type SubjectFamiliarity,
+  type TutorAccent,
+  type TutorAudioLanguage,
+} from "@heytutor/tutor-core";
 import {
   useCallback,
   useEffect,
@@ -25,6 +30,11 @@ import {
   MARK_SUBMIT_LABEL,
 } from "@/features/tutor-session/lib/board/boardMarking";
 import { FamiliarityPicker } from "@/features/tutor-session/components/FamiliarityPicker";
+import {
+  LessonLanguagePicker,
+  LessonSpeedPicker,
+  type LessonVoiceChoice,
+} from "@/features/tutor-session/components/LessonBarPickers";
 import { useVoiceInput } from "@/features/tutor-session/hooks/useVoiceInput";
 import { VoiceLevelBars } from "@/features/tutor-session/components/VoiceLevelBars";
 import { Spinner } from "@/components/ui/spinner";
@@ -78,6 +88,13 @@ export interface InputBarProps {
    */
   familiarity?: SubjectFamiliarity;
   onFamiliarityChange?: (level: SubjectFamiliarity) => void;
+  /** Language and playback speed sit on the bar, not inside the settings sheet. */
+  audioLanguage?: TutorAudioLanguage;
+  accent?: TutorAccent;
+  speedMultiplier?: number;
+  hinglishAvailable?: boolean;
+  onVoiceChoice?: (choice: LessonVoiceChoice) => void;
+  onSpeedChange?: (speed: number) => void;
   billingNotice?: BillingFailure | null;
   onUpgrade?: () => void;
   onBillingFailure?: (failure: BillingFailure) => void;
@@ -155,6 +172,12 @@ export function InputBar({
   onToggleMarking,
   familiarity,
   onFamiliarityChange,
+  audioLanguage,
+  accent,
+  speedMultiplier,
+  hinglishAvailable = false,
+  onVoiceChoice,
+  onSpeedChange,
   billingNotice = null,
   onUpgrade,
   onBillingFailure,
@@ -230,6 +253,28 @@ export function InputBar({
   const marksCarryTheQuestion = markingArmed && markCount > 0;
   const buttonDisabled = inputLocked || isSubmitting || (trimmed.length === 0 && !marksCarryTheQuestion);
   const nextQuestionDisabled = inputLocked || isSubmitting;
+  const lessonPickers = (
+    <>
+      {audioLanguage && accent && onVoiceChoice ? (
+        <LessonLanguagePicker
+          audioLanguage={audioLanguage}
+          accent={accent}
+          hinglishAvailable={hinglishAvailable}
+          onChange={onVoiceChoice}
+          compact={compact}
+          prominent={prominent}
+        />
+      ) : null}
+      {speedMultiplier != null && onSpeedChange ? (
+        <LessonSpeedPicker
+          value={speedMultiplier}
+          onChange={onSpeedChange}
+          compact={compact}
+          prominent={prominent}
+        />
+      ) : null}
+    </>
+  );
 
   const finishInput = useCallback((submittedQuestion?: string) => {
     onUserInteractionChange?.(true);
@@ -891,6 +936,7 @@ export function InputBar({
                 </svg>
               </button>
             )}
+            {lessonPickers}
             {onOpenSettings ? (
               <InputSettingsButton onOpen={onOpenSettings} prominent={prominent} compact={compact} />
             ) : null}
@@ -934,6 +980,7 @@ export function InputBar({
                 compact={compact}
               />
             ) : null}
+            {lessonPickers}
             {onOpenSettings ? (
               <InputSettingsButton onOpen={onOpenSettings} prominent={prominent} compact={compact} />
             ) : null}
