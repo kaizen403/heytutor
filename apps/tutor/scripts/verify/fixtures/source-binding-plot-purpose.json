@@ -1,0 +1,348 @@
+{
+  "question": "Draw the separated-nucleon and bound-nucleus rest-energy states. Show binding energy released during formation and energy required for the reverse process; state the mass convention.",
+  "turnPlan": {
+    "schemaVersion": "turn-plan/v3",
+    "question": "Draw the separated-nucleon and bound-nucleus rest-energy states. Show binding energy released during formation and energy required for the reverse process; state the mass convention.",
+    "givens": [],
+    "unknowns": [
+      {
+        "id": "B",
+        "symbol": "B",
+        "unit": "J"
+      }
+    ],
+    "derived": [],
+    "qualitativeClaims": [
+      {
+        "id": "levels",
+        "claim": "The separated nucleons have greater total rest energy than the bound nucleus.",
+        "expected": "E_sep = Z m_p c^2 + N m_n c^2; E_bound = E_sep - B",
+        "relatedQuantityIds": [
+          "B"
+        ]
+      },
+      {
+        "id": "formation",
+        "claim": "Formation releases the binding energy.",
+        "expected": "E_released = E_sep - E_bound = B",
+        "relatedQuantityIds": [
+          "B"
+        ]
+      },
+      {
+        "id": "reverse",
+        "claim": "Separating the bound nucleus into free nucleons requires the same energy.",
+        "expected": "E_required = E_sep - E_bound = B",
+        "relatedQuantityIds": [
+          "B"
+        ]
+      },
+      {
+        "id": "mass",
+        "claim": "Use nuclear masses: the bound-nucleus mass is the sum of free proton and neutron masses minus the mass equivalent of the binding energy.",
+        "expected": "M_nucleus = Z m_p + N m_n - B/c^2",
+        "relatedQuantityIds": [
+          "B"
+        ]
+      }
+    ],
+    "lawIds": [
+      "mass-energy equivalence E=mc^2",
+      "nuclear binding energy"
+    ],
+    "assumptions": [
+      "Z is the proton count and N is the neutron count; m_p and m_n are free proton and neutron masses.",
+      "Rest energies are compared in the same reference frame; emitted energy during formation is carried away."
+    ],
+    "visualRequirement": "required"
+  },
+  "problemIR": null,
+  "diagram": {
+    "schemaVersion": "scene-document/v2",
+    "visualDecision": {
+      "mode": "scene",
+      "reason": "binding energy per nucleon against mass number, peaking near iron"
+    },
+    "source": {
+      "question": "Draw the separated-nucleon and bound-nucleus rest-energy states. Show binding energy released during formation and energy required for the reverse process; state the mass convention.",
+      "synthesizedFamily": true,
+      "archetype": "binding_energy_curve",
+      "slotSources": {},
+      "exactGrounding": null
+    },
+    "quantities": [],
+    "entities": [
+      {
+        "id": "axes",
+        "kind": "axes",
+        "role": "B/A axes",
+        "label": "B/A-A"
+      },
+      {
+        "id": "curve",
+        "kind": "polyline",
+        "role": "binding energy per nucleon",
+        "label": "B/A (MeV)"
+      },
+      {
+        "id": "peak",
+        "kind": "point",
+        "role": "most stable nuclei near iron",
+        "label": "near iron"
+      },
+      {
+        "id": "peak_foot",
+        "kind": "point",
+        "role": "peak mass number",
+        "label": "A"
+      },
+      {
+        "id": "peak_drop",
+        "kind": "segment",
+        "role": "ordinate at the peak"
+      },
+      {
+        "id": "fusion_note",
+        "kind": "label",
+        "role": "direction marker",
+        "label": "fusion →",
+        "provenance": {
+          "pinLabel": false,
+          "requireLabelLeader": false,
+          "leaderGeometrySafe": false
+        }
+      },
+      {
+        "id": "fission_note",
+        "kind": "label",
+        "role": "direction marker",
+        "label": "← fission",
+        "provenance": {
+          "pinLabel": false,
+          "requireLabelLeader": false,
+          "leaderGeometrySafe": false
+        }
+      },
+      {
+        "id": "fusion_note_anchor",
+        "kind": "point",
+        "role": "construction helper"
+      },
+      {
+        "id": "fission_note_anchor",
+        "kind": "point",
+        "role": "construction helper"
+      }
+    ],
+    "constructions": [
+      {
+        "id": "make_axes",
+        "operator": "axes",
+        "inputs": {
+          "xMin": -10,
+          "xMax": 250,
+          "yMin": -12,
+          "yMax": 240
+        },
+        "outputs": [
+          "axes"
+        ]
+      },
+      {
+        "id": "make_curve",
+        "operator": "function_curve",
+        "inputs": {
+          "expression": "(24)*(15.8-18.3*x^(-1/3)-0.1634*x^(2/3))",
+          "variable": "x",
+          "xMin": 4,
+          "xMax": 240,
+          "samples": 97
+        },
+        "outputs": [
+          "curve"
+        ]
+      },
+      {
+        "id": "make_peak",
+        "operator": "point",
+        "inputs": {
+          "x": 56,
+          "y": 207.001,
+          "coordinateSpace": "world"
+        },
+        "outputs": [
+          "peak"
+        ]
+      },
+      {
+        "id": "make_peak_foot",
+        "operator": "point",
+        "inputs": {
+          "x": 56,
+          "y": 0,
+          "coordinateSpace": "world"
+        },
+        "outputs": [
+          "peak_foot"
+        ]
+      },
+      {
+        "id": "make_peak_drop",
+        "operator": "segment",
+        "inputs": {
+          "start": "peak",
+          "end": "peak_foot"
+        },
+        "outputs": [
+          "peak_drop"
+        ]
+      },
+      {
+        "id": "make_fusion_note_anchor",
+        "operator": "point",
+        "inputs": {
+          "x": 20,
+          "y": 223.2,
+          "coordinateSpace": "world"
+        },
+        "outputs": [
+          "fusion_note_anchor"
+        ]
+      },
+      {
+        "id": "make_fusion_note",
+        "operator": "label",
+        "inputs": {
+          "target": "fusion_note_anchor",
+          "text": "fusion →"
+        },
+        "outputs": [
+          "fusion_note"
+        ]
+      },
+      {
+        "id": "make_fission_note_anchor",
+        "operator": "point",
+        "inputs": {
+          "x": 200,
+          "y": 223.2,
+          "coordinateSpace": "world"
+        },
+        "outputs": [
+          "fission_note_anchor"
+        ]
+      },
+      {
+        "id": "make_fission_note",
+        "operator": "label",
+        "inputs": {
+          "target": "fission_note_anchor",
+          "text": "← fission"
+        },
+        "outputs": [
+          "fission_note"
+        ]
+      }
+    ],
+    "relations": [],
+    "assertions": [
+      {
+        "id": "peak_on_curve",
+        "predicate": "function_value",
+        "entities": [
+          "curve"
+        ],
+        "expected": {
+          "x": 56,
+          "y": 207.001019
+        },
+        "severity": "fatal"
+      },
+      {
+        "id": "uranium_lower",
+        "predicate": "function_value",
+        "entities": [
+          "curve"
+        ],
+        "expected": {
+          "x": 238,
+          "y": 157.720801
+        },
+        "severity": "fatal"
+      },
+      {
+        "id": "label_curve",
+        "predicate": "label_attached",
+        "entities": [
+          "curve"
+        ],
+        "expected": true,
+        "severity": "fatal"
+      },
+      {
+        "id": "label_peak",
+        "predicate": "label_attached",
+        "entities": [
+          "peak"
+        ],
+        "expected": true,
+        "severity": "fatal"
+      },
+      {
+        "id": "assert_label_peak",
+        "predicate": "label_attached",
+        "entities": [
+          "peak"
+        ],
+        "expected": true,
+        "severity": "fatal",
+        "reason": "student-facing points must stay labeled"
+      },
+      {
+        "id": "assert_label_peak_foot",
+        "predicate": "label_attached",
+        "entities": [
+          "peak_foot"
+        ],
+        "expected": true,
+        "severity": "fatal",
+        "reason": "student-facing points must stay labeled"
+      }
+    ],
+    "annotations": [],
+    "requiredEntityIds": [
+      "axes",
+      "curve",
+      "peak",
+      "peak_foot",
+      "peak_drop",
+      "fusion_note",
+      "fission_note"
+    ],
+    "revealGroups": [
+      {
+        "id": "setup",
+        "entityIds": [
+          "axes",
+          "curve",
+          "peak",
+          "peak_foot",
+          "peak_drop",
+          "fusion_note",
+          "fission_note"
+        ],
+        "dependsOn": [],
+        "narrationCue": "binding energy per nucleon against mass number, peaking near iron"
+      }
+    ],
+    "teachingTimeline": [
+      {
+        "id": "reveal_setup",
+        "action": "reveal",
+        "targetId": "setup",
+        "dependsOn": [],
+        "narrationIntent": "binding energy per nucleon against mass number, peaking near iron"
+      }
+    ]
+  }
+}
