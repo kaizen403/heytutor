@@ -179,6 +179,17 @@ assert(
   inputBar.includes("LessonLanguagePicker") && inputBar.includes("LessonSpeedPicker"),
   "the composer bar must show language and playback speed beside the question field",
 );
+assert(
+  lessonBarPickers.includes('window.addEventListener("keydown", onKeyDown, true)') &&
+    lessonBarPickers.includes("event.stopPropagation()") &&
+    lessonBarPickers.includes("triggerRef.current?.focus({ preventScroll: true })"),
+  "Escape must close an open lesson-bar picker without reaching the lesson stop shortcut",
+);
+assert(
+  lessonBarPickers.includes("createPortal") &&
+    lessonBarPickers.includes('position: "fixed"'),
+  "lesson-bar menus must portal out of the short-screen composer so they are not clipped",
+);
 
 const settingsScreen = readFileSync(
   resolve(root, "features/account/SettingsScreen.tsx"),

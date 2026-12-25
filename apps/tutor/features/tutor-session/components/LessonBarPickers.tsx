@@ -1,7 +1,17 @@
 "use client";
 
 import { Check, ChevronDown, Gauge, Languages } from "lucide-react";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+  type RefObject,
+} from "react";
+import { createPortal } from "react-dom";
 import {
   INDIAN_LANGUAGE_OPTIONS,
   type TutorAccent,
@@ -14,6 +24,10 @@ import {
 import { cn } from "@/lib/utils";
 
 const SPEED_STEP = 0.25;
+const MENU_GAP_PX = 8;
+const MENU_EDGE_PX = 8;
+const MENU_WIDTH_PX = 216;
+const MENU_MAX_HEIGHT_PX = 288;
 
 const ENGLISH_ACCENTS: ReadonlyArray<{ accent: TutorAccent; label: string }> = [
   { accent: "india", label: "India" },
@@ -49,29 +63,64 @@ function formatSpeed(speed: number): string {
   return `${speed}x`;
 }
 
+function placeMenu(trigger: HTMLElement, menu: HTMLElement | null): CSSProperties {
+  const rect = trigger.getBoundingClientRect();
+  const estimatedHeight = menu?.offsetHeight || MENU_MAX_HEIGHT_PX;
+  const spaceAbove = rect.top - MENU_GAP_PX - MENU_EDGE_PX;
+  const spaceBelow = window.innerHeight - rect.bottom - MENU_GAP_PX - MENU_EDGE_PX;
+  const openUp = spaceAbove >= Math.min(estimatedHeight, 160) || spaceAbove >= spaceBelow;
+  const maxHeight = Math.max(120, Math.min(MENU_MAX_HEIGHT_PX, openUp ? spaceAbove : spaceBelow));
+  const width = Math.min(MENU_WIDTH_PX, window.innerWidth - MENU_EDGE_PX * 2);
+  const right = Math.max(MENU_EDGE_PX, window.innerWidth - rect.right);
+  return {
+    position: "fixed",
+    right,
+    width,
+    maxHeight,
+    zIndex: 80,
+    ...(openUp
+      ? { bottom: window.innerHeight - rect.top + MENU_GAP_PX, top: "auto" }
+      : { top: rect.bottom + MENU_GAP_PX, bottom: "auto" }),
+  };
+}
+
 function useBarMenu() {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  const close = useCallback((restoreFocus: boolean) => {
+    setOpen(false);
+    if (restoreFocus) triggerRef.current?.focus({ preventScroll: true });
+  }, []);
 
   useEffect(() => {
     if (!open) return;
     const onPointerDown = (event: MouseEvent | TouchEvent) => {
-      if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
+      const target = event.target as Node;
+      if (rootRef.current?.contains(target) || menuRef.current?.contains(target)) return;
+      setOpen(false);
     };
+    // Captured on window: a live lesson binds Escape to stop teaching, and
+    // must not see this key while a picker is open.
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setOpen(false);
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      event.stopPropagation();
+      close(true);
     };
     document.addEventListener("mousedown", onPointerDown);
     document.addEventListener("touchstart", onPointerDown);
-    document.addEventListener("keydown", onKeyDown);
+    window.addEventListener("keydown", onKeyDown, true);
     return () => {
       document.removeEventListener("mousedown", onPointerDown);
       document.removeEventListener("touchstart", onPointerDown);
-      document.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("keydown", onKeyDown, true);
     };
-  }, [open]);
+  }, [close, open]);
 
-  return { open, setOpen, rootRef };
+  return { open, setOpen, close, rootRef, triggerRef, menuRef };
 }
 
 function BarTrigger({
@@ -82,6 +131,7 @@ function BarTrigger({
   compact,
   prominent,
   icon: Icon,
+  buttonRef,
   onClick,
 }: {
   label: string;
@@ -91,10 +141,12 @@ function BarTrigger({
   compact: boolean;
   prominent: boolean;
   icon: typeof Languages;
+  buttonRef: RefObject<HTMLButtonElement | null>;
   onClick: () => void;
 }) {
   return (
     <button
+      ref={buttonRef}
       type="button"
       onClick={onClick}
       aria-haspopup="listbox"
@@ -117,22 +169,45 @@ function BarTrigger({
 
 function BarMenu({
   label,
-  compact,
+  menuRef,
+  triggerRef,
   children,
 }: {
   label: string;
-  compact: boolean;
+  menuRef: RefObject<HTMLDivElement | null>;
+  triggerRef: RefObject<HTMLButtonElement | null>;
   children: ReactNode;
 }) {
-  return (
+  const [style, setStyle] = useState<CSSProperties>({
+    position: "fixed",
+    visibility: "hidden",
+    zIndex: 80,
+  });
+
+  useLayoutEffect(() => {
+    const place = () => {
+      const trigger = triggerRef.current;
+      if (!trigger) return;
+      setStyle(placeMenu(trigger, menuRef.current));
+    };
+    place();
+    window.addEventListener("resize", place);
+    window.addEventListener("scroll", place, true);
+    return () => {
+      window.removeEventListener("resize", place);
+      window.removeEventListener("scroll", place, true);
+    };
+  }, [menuRef, triggerRef]);
+
+  if (typeof document === "undefined") return null;
+
+  return createPortal(
     <div
+      ref={menuRef}
       role="listbox"
       aria-label={label}
-      className={cn(
-        "absolute right-0 z-50 mb-2 max-h-72 w-[13.5rem] overflow-y-auto rounded-2xl border border-stroke p-1 shadow-xl",
-        compact ? "bottom-full top-auto" : "bottom-full",
-      )}
-      style={{ backgroundColor: "var(--ink-850)" }}
+      className="overflow-y-auto rounded-2xl border border-stroke p-1 shadow-xl"
+      style={{ ...style, backgroundColor: "var(--ink-850)" }}
     >
       <p
         className="px-3 pb-1.5 pt-2 text-[0.6875rem] font-medium"
@@ -141,7 +216,8 @@ function BarMenu({
         {label}
       </p>
       {children}
-    </div>
+    </div>,
+    document.body,
   );
 }
 
@@ -189,24 +265,24 @@ export function LessonLanguagePicker({
   compact?: boolean;
   prominent?: boolean;
 }) {
-  const { open, setOpen, rootRef } = useBarMenu();
+  const { open, setOpen, close, rootRef, triggerRef, menuRef } = useBarMenu();
   const english = audioLanguage === "english" || !hinglishAvailable;
   const label = languageLabel(audioLanguage, accent, hinglishAvailable);
 
   const selectEnglish = useCallback(
     (nextAccent: TutorAccent) => {
       onChange({ audioLanguage: "english", accent: nextAccent });
-      setOpen(false);
+      close(false);
     },
-    [onChange, setOpen],
+    [close, onChange],
   );
 
   const selectLanguage = useCallback(
     (language: TutorAudioLanguage) => {
       onChange({ audioLanguage: language });
-      setOpen(false);
+      close(false);
     },
-    [onChange, setOpen],
+    [close, onChange],
   );
 
   return (
@@ -219,10 +295,11 @@ export function LessonLanguagePicker({
         compact={compact}
         prominent={prominent}
         icon={Languages}
+        buttonRef={triggerRef}
         onClick={() => setOpen((current) => !current)}
       />
       {open ? (
-        <BarMenu label="Language" compact={compact}>
+        <BarMenu label="Language" menuRef={menuRef} triggerRef={triggerRef}>
           {ENGLISH_ACCENTS.map((entry) => (
             <BarOption
               key={entry.accent}
@@ -258,15 +335,15 @@ export function LessonSpeedPicker({
   compact?: boolean;
   prominent?: boolean;
 }) {
-  const { open, setOpen, rootRef } = useBarMenu();
+  const { open, setOpen, close, rootRef, triggerRef, menuRef } = useBarMenu();
   const label = formatSpeed(value);
 
   const select = useCallback(
     (speed: number) => {
       onChange(speed);
-      setOpen(false);
+      close(false);
     },
-    [onChange, setOpen],
+    [close, onChange],
   );
 
   return (
@@ -279,10 +356,11 @@ export function LessonSpeedPicker({
         compact={compact}
         prominent={prominent}
         icon={Gauge}
+        buttonRef={triggerRef}
         onClick={() => setOpen((current) => !current)}
       />
       {open ? (
-        <BarMenu label="Playback speed" compact={compact}>
+        <BarMenu label="Playback speed" menuRef={menuRef} triggerRef={triggerRef}>
           {speedChoices().map((speed) => (
             <BarOption
               key={speed}
