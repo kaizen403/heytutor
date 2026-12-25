@@ -1,6 +1,6 @@
 import { unwrapMathMarkup } from "@heytutor/drawing";
 import type { TurnPlanV3 } from "../contracts/contractsV3";
-import { readSourceDrawingRequests } from "../document/sourceRequestScope";
+import { readSourceDrawingRequests, sourceUnquotedText } from "../document/sourceRequestScope";
 import { sourceFigureForegroundContext } from "../chemistry/figureSourceOwnership";
 import { parseMathExpression } from "../math/expression";
 import type { SceneConstruction, SceneDocument, SceneIssue } from "../types";
@@ -64,14 +64,17 @@ function symbolicBindingPlot(actionText: string, foreground: string): boolean {
 
 function request(question: string): BindingRequest | null {
   const foreground = sourceFigureForegroundContext(question);
-  const current = readSourceDrawingRequests(question).find(action => action.scope === "current" &&
-    ["draw", "sketch", "plot", "graph", "show"].includes(action.action) &&
-    (positiveObject(action.text, bindingWords) ||
-      bindingWords.test(foreground) && positiveObject(action.text, bindingRatio) ||
-      symbolicBindingPlot(action.text, foreground)) &&
-    (positiveObject(action.text, massWords) ||
-      massWords.test(foreground) && positiveObject(action.text, againstMassSymbol) ||
-      symbolicBindingPlot(action.text, foreground)));
+  const current = readSourceDrawingRequests(question).find(action => {
+    if (action.scope !== "current" || !["draw", "sketch", "plot", "graph", "show"].includes(action.action)) return false;
+    // Quoted captions are display text, not requested objects.
+    const text = sourceUnquotedText(action.text);
+    return (positiveObject(text, bindingWords) ||
+      bindingWords.test(foreground) && positiveObject(text, bindingRatio) ||
+      symbolicBindingPlot(text, foreground)) &&
+    (positiveObject(text, massWords) ||
+      massWords.test(foreground) && positiveObject(text, againstMassSymbol) ||
+      symbolicBindingPlot(text, foreground));
+  });
   return current ? { question, claimId: `source_binding_observable_${current.start}` } : null;
 }
 
@@ -182,8 +185,9 @@ export function validateBindingPlotPurpose(document: SceneDocument, question: st
   if (!curves.length || request(question)) return [];
   const restEnergyView = readSourceDrawingRequests(question).some(action => {
     if (action.scope !== "current" || !["draw", "sketch", "plot", "graph", "show"].includes(action.action)) return false;
-    return positiveObject(action.text, /\brest[ -]+energ(?:y|ies)\b/i) &&
-      /\b(?:states?|levels?|before|after|initial|final|separated|bound)\b/i.test(action.text);
+    const text = sourceUnquotedText(action.text);
+    return positiveObject(text, /\brest[ -]+energ(?:y|ies)\b/i) &&
+      /\b(?:states?|levels?|before|after|initial|final|separated|bound)\b/i.test(text);
   });
   if (!restEnergyView) return [];
   return curves.map(curve => ({

@@ -77,6 +77,7 @@ async function main() {
     "Here B is the total nuclear binding energy and A is the mass number. Draw the initial and final nuclear rest-energy states without extra labels and B/A against A.",
     "Here B is the total nuclear binding energy and A is the mass number. Draw the initial and final nuclear rest-energy states. Also plot B/A against time.",
     "Draw the initial and final nuclear rest-energy states. Also plot B/A against A.",
+    "Draw the separated-nucleon and bound-nucleus rest-energy states with the caption 'Binding energy per nucleon against mass number is a different plot'.",
   ]) assert(hasPurposeMismatch(diagram, asked), asked);
   const underspecified = structuredClone(diagram);
   const plotted = underspecified.constructions.find(step => step.operator === "function_curve");
