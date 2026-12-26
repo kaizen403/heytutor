@@ -348,7 +348,10 @@ export function aggregateRunCost(observations: CostObservation[]): RunCostReport
     }
     // Only the server planner proxy writes this marker. Old/teaching rows keep
     // their existing price; returned default overrides a requested priority tier.
-    const plannerMarker = observation.metadata?.planner_cost_multiplier;
+    const rawPlannerMarker = observation.metadata?.planner_cost_multiplier;
+    const plannerMarker = rawPlannerMarker === "1" || rawPlannerMarker === "2"
+      ? Number(rawPlannerMarker)
+      : rawPlannerMarker;
     const multiplier = plannerMarker === 1 || plannerMarker === 2
       ? plannerTierCostMultiplier(observation.metadata?.service_tier, observation.metadata?.service_tier_requested === "priority")
       : 1;

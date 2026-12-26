@@ -1,6 +1,11 @@
 import { randomBytes } from "node:crypto";
 
-type AttributeValue = { stringValue: string } | { arrayValue: { values: Array<{ stringValue: string }> } };
+type AttributeValue =
+  | { stringValue: string }
+  | { intValue: string }
+  | { doubleValue: number }
+  | { boolValue: boolean }
+  | { arrayValue: { values: Array<{ stringValue: string }> } };
 type Attribute = { key: string; value: AttributeValue };
 
 interface Observation {
@@ -25,6 +30,12 @@ function attribute(key: string, value: unknown): Attribute[] {
   if (value == null) return [];
   if (key === "langfuse.trace.tags" && Array.isArray(value)) {
     return [{ key, value: { arrayValue: { values: value.map(tag => ({ stringValue: String(tag) })) } } }];
+  }
+  if (typeof value === "boolean") return [{ key, value: { boolValue: value } }];
+  if (typeof value === "number" && Number.isFinite(value)) {
+    return Number.isInteger(value)
+      ? [{ key, value: { intValue: String(value) } }]
+      : [{ key, value: { doubleValue: value } }];
   }
   return [{ key, value: { stringValue: typeof value === "string" ? value : JSON.stringify(value) } }];
 }

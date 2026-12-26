@@ -77,6 +77,7 @@ import {
   classifyTeachingFailure,
   nextTeachingAttempt,
   readTeachingStartupRetry,
+  COMPACT_TEACHING_INSTRUCTION,
   COMPACT_TEACHING_MAX_TOKENS,
   resolveTeachingContentBudget,
   resolveTeachingModel,
@@ -378,7 +379,7 @@ function injectStreamOptions(
       const messages = parsed.messages as Array<{ role: string; content: string }>;
       messages.unshift({
         role: "system",
-        content: "Keep this lesson brief and self-contained. Explain the core idea in a few short steps, preserve the required response format, and finish within the shorter output budget.",
+        content: COMPACT_TEACHING_INSTRUCTION,
       });
     }
 

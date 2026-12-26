@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { calculateLlmCostDetails, resolveLlmRateLane, type UsageCounts } from "../obs/usageCost";
 import { completionTokenCap, providerChatBody, RELAY_HIDDEN_PROMPT_TOKENS, type LlmEndpoint } from "../llm/llmProvider";
-import { COMPACT_TEACHING_MAX_TOKENS } from "../llm/teachingTransport";
+import { COMPACT_TEACHING_INSTRUCTION, COMPACT_TEACHING_MAX_TOKENS } from "../llm/teachingTransport";
+import { TUTOR_SYSTEM_PROMPT } from "../../../../packages/tutor-core/src/llm/systemPrompt";
 import { billingResponse } from "./errors";
 import type { SpendActor } from "./actor";
 import { acquirePaidCall, getTurnGrant, syncGrantUsdRemaining, type PaidCallKind, type TurnGrant, PAID_CALL_LIMITS } from "./grant";
@@ -172,10 +173,17 @@ export function maximumLlmCost(messages: unknown, maxTokens: number, models: rea
   }, { model }).total ?? 0)) * attempts;
 }
 
-/** Lower bound for a compact lesson. The final reservation prices the actual prompt. */
+/** Lower bound for a compact lesson. Live teaching always sends the lesson
+ * system prompt, and a compact retry also prepends the brief-lesson instruction.
+ * An empty-message quote would admit a turn that the later teaching reservation
+ * cannot fund. The final reservation still prices the actual prompt. */
 export function minimumTeachingReservation(llm: LlmEndpoint, model: string): number {
-  const body = providerChatBody({ thinking: { type: "disabled" }, max_tokens: COMPACT_TEACHING_MAX_TOKENS }, llm);
-  return Math.max(1, Math.ceil(maximumLlmCost([], completionTokenCap(body), [model]) * 1000));
+  const messages = [
+    { role: "system", content: COMPACT_TEACHING_INSTRUCTION },
+    { role: "system", content: TUTOR_SYSTEM_PROMPT },
+  ];
+  const body = providerChatBody({ thinking: { type: "disabled" }, max_tokens: COMPACT_TEACHING_MAX_TOKENS, messages }, llm);
+  return Math.max(1, Math.ceil(maximumLlmCost(messages, completionTokenCap(body), [model]) * 1000));
 }
 
 export function actualLlmCost(usage: UsageCounts | undefined, model: string): number | undefined {

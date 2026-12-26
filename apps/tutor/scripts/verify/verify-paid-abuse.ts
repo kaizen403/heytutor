@@ -357,6 +357,15 @@ function chatRequest(
   });
 }
 
+function teachingRequest(traceId: string, systemPrompt: string): Request {
+  return chatRequest(traceId, {
+    messages: [
+      { role: "system", content: systemPrompt },
+      { role: "user", content: "Explain force." },
+    ],
+  });
+}
+
 const encoder = new TextEncoder();
 function completion(
   usage: Record<string, number> | null = {
@@ -705,11 +714,27 @@ const checks: [string, () => Promise<void>][] = [
   [
     "low credit can fund a compact teaching request after a full reservation is denied",
     async () => {
-      const { resolveLlmEndpoint } = load(path("lib/llm/llmProvider.ts")) as typeof import("../../lib/llm/llmProvider");
+      const { resolveLlmEndpoint, providerChatBody, completionTokenCap } = load(path("lib/llm/llmProvider.ts")) as typeof import("../../lib/llm/llmProvider");
       const { resolveTeachingModel, COMPACT_TEACHING_MAX_TOKENS } = load(path("lib/llm/teachingTransport.ts")) as typeof import("../../lib/llm/teachingTransport");
       const { beginTurnForActor } = load(path("lib/billing/gate.ts")) as typeof import("../../lib/billing/gate");
+      const { TUTOR_SYSTEM_PROMPT } = load(path("../../packages/tutor-core/src/llm/systemPrompt.ts")) as typeof import("../../../../packages/tutor-core/src/llm/systemPrompt");
       const endpoint = resolveLlmEndpoint();
-      const minimum = paidUsage.minimumTeachingReservation(endpoint, resolveTeachingModel(process.env, { fastMode: true }));
+      const teachingModel = resolveTeachingModel(process.env, { fastMode: true });
+      const minimum = paidUsage.minimumTeachingReservation(endpoint, teachingModel);
+      const emptyBody = providerChatBody({ thinking: { type: "disabled" }, max_tokens: COMPACT_TEACHING_MAX_TOKENS }, endpoint);
+      const emptyFloor = Math.max(1, Math.ceil(paidUsage.maximumLlmCost(
+        [],
+        completionTokenCap(emptyBody),
+        [teachingModel],
+      ) * 1000));
+      assert.ok(
+        minimum > emptyFloor,
+        `teaching floor ${minimum} must include the lesson prompt, not the empty quote ${emptyFloor}`,
+      );
+      arrange(emptyFloor + 3);
+      const underPrompt = await beginTurnForActor(actor, { kind: "lesson", traceId: "prompt-unfundable-lesson" });
+      assert(underPrompt instanceof Response && underPrompt.status === 402);
+      assert.equal((await underPrompt.json()).code, "retry_budget");
       const trace = arrange(minimum + 3 + grants.PAID_CALL_LIMITS.teaching);
 
       const planner = chatRequest(trace);
@@ -729,13 +754,13 @@ const checks: [string, () => Promise<void>][] = [
         return completion({ prompt_tokens: 20, completion_tokens: 20 });
       };
       for (let call = 1; call <= grants.PAID_CALL_LIMITS.teaching; call++) {
-        const reply = await chat.POST(chatRequest(trace));
+        const reply = await chat.POST(teachingRequest(trace, TUTOR_SYSTEM_PROMPT));
         assert.equal(reply.status, 200, await reply.clone().text());
         assert.match(await reply.text(), /Paid teaching output/);
         await flushAccounting();
         assert.equal(grants.getTurnGrant(actor.userId)?.paidCallCounts.get(`${trace}:teaching`), call);
       }
-      const beyondLimit = await chat.POST(chatRequest(trace));
+      const beyondLimit = await chat.POST(teachingRequest(trace, TUTOR_SYSTEM_PROMPT));
       assert.equal(beyondLimit.status, 429);
       assert.equal(sent, grants.PAID_CALL_LIMITS.teaching);
 

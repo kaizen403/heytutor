@@ -16,6 +16,8 @@ const DEFAULT_TEACHING_CONNECT_TIMEOUT_MS = 25_000;
 export const DEFAULT_TEACHING_MAX_TOKENS = 3600;
 export const TEACHING_TOKEN_CEILING = 6_000;
 export const COMPACT_TEACHING_MAX_TOKENS = 1_200;
+export const COMPACT_TEACHING_INSTRUCTION =
+  "Keep this lesson brief and self-contained. Explain the core idea in a few short steps, preserve the required response format, and finish within the shorter output budget.";
 /**
  * A 6–10 minute code lesson is ~16–24 spoken steps plus a [TYPE] per block.
  * The ordinary 3600 ceiling cuts that mid-walk and forces a "continue" gap.

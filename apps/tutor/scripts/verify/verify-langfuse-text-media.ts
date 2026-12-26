@@ -16,10 +16,11 @@ globalThis.fetch = async (url, init) => {
   assert.equal(spans[1].parentSpanId, spans[0].spanId);
   assert.equal(spans[1].traceId, spans[0].traceId);
   const fields = Object.fromEntries(spans[1].attributes.map(({ key, value }: {
-    key: string; value: { stringValue: string };
-  }) => [key, value.stringValue]));
+    key: string; value: { stringValue?: string; intValue?: string };
+  }) => [key, value.stringValue ?? value.intValue]));
   assert.equal(fields["langfuse.observation.input"], input);
   assert.deepEqual(JSON.parse(fields["langfuse.observation.metadata.lesson"]), { input });
+  assert.equal(fields["langfuse.observation.metadata.planner_cost_multiplier"], "2");
   assert.deepEqual(JSON.parse(fields["langfuse.observation.usage_details"]), { input: 3 });
   assert.deepEqual(JSON.parse(fields["langfuse.observation.cost_details"]), { total: 0.001 });
   return Response.json({});
@@ -30,7 +31,7 @@ async function main() {
     enqueueObservation({ traceId, spanId: rootId, name: "lesson", type: "span", startMs: 1, endMs: 2, traceAttributes: {} });
     enqueueObservation({
       traceId, parentSpanId: rootId, name: "generation", type: "generation", startMs: 1, endMs: 2, traceAttributes: {},
-      input, metadata: { lesson: { input } }, usage: { input: 3 }, cost: { total: 0.001 },
+      input, metadata: { lesson: { input }, planner_cost_multiplier: 2 }, usage: { input: 3 }, cost: { total: 0.001 },
     });
     const config = { host: "https://fake-observability.invalid", publicKey: "synthetic", secretKey: "synthetic" };
     await Promise.all([flushObservations(config), flushObservations(config)]);
