@@ -77,6 +77,7 @@ const MARK_STAGES = [
   "teaching-first-step",
   "tts-first-byte",
   "first-audible",
+  "first-teaching-audible",
 ] as const;
 
 /** Completion marks whose metadata measures combined synchronous callbacks. */
@@ -158,7 +159,7 @@ function countRetries(names: string[], hedgeWinner: string | null): string[] {
 }
 
 /**
- * One Langfuse trace (`GET /api/public/traces/{id}`) to a turn. Null when the
+ * One group of Langfuse observations to a turn. Null when the
  * trace carries no startup telemetry at all (a TTS-only or admin trace).
  */
 export function parseLangfuseTrace(trace: { id?: unknown; observations?: unknown }): TurnLatency | null {
@@ -407,7 +408,7 @@ export function summarizeTurns(turns: TurnLatency[]): { askToFirstAudible: Stage
 
 const cell = (value: number | null) => (value === null ? "." : String(value));
 const CALLBACK_TIMING_NOTE = "  scene totals sum recorded call intervals only (capture may be incomplete); fast phase rows partition the overall fast total, with legacy phase UNKNOWN; callback/planner/revalidate intervals may overlap and are not additive wall time.";
-const USEFUL_AUDIO_NOTE = "  first useful teaching audio is not measured; teaching-first-step is a parser mark, not an audio clock.";
+const USEFUL_AUDIO_NOTE = "  first-teaching-audible measures teaching playback after any opening. Teaching-first-step marks parsing.";
 
 export function formatTurn(turn: TurnLatency): string {
   const lines = [
@@ -481,27 +482,52 @@ function langfuseConfig(env: NodeJS.ProcessEnv): LangfuseConfig {
 async function langfuseGet(config: LangfuseConfig, path: string): Promise<unknown> {
   const response = await fetch(`${config.host}${path}`, {
     headers: { authorization: config.authorization, accept: "application/json" },
+    signal: AbortSignal.timeout(8_000),
   });
   if (!response.ok) throw new Error(`Langfuse ${response.status} for ${path.split("?")[0]}`);
   return response.json();
 }
 
-async function traceIdsSince(config: LangfuseConfig, since: string, limit: number): Promise<string[]> {
-  const ids: string[] = [];
-  for (let page = 1; ids.length < limit; page++) {
-    const body = record(await langfuseGet(
-      config,
-      `/api/public/traces?fromTimestamp=${encodeURIComponent(new Date(since).toISOString())}&limit=50&page=${page}`,
-    ));
-    const data = Array.isArray(body.data) ? body.data : [];
-    for (const trace of data) {
-      const id = record(trace).id;
-      if (typeof id === "string") ids.push(id);
-    }
-    const totalPages = num(record(body.meta).totalPages) ?? page;
-    if (data.length === 0 || page >= totalPages) break;
+async function* observationPages(config: LangfuseConfig, params: URLSearchParams) {
+  params.set("fields", "core,basic,metadata");
+  params.set("limit", "200");
+  const observedCursors = new Set<string>();
+  while (true) {
+    const body = record(await langfuseGet(config, `/api/public/v2/observations?${params}`));
+    yield Array.isArray(body.data) ? body.data.map(record) : [];
+    const cursor = record(body.meta).cursor;
+    if (typeof cursor !== "string" || !cursor) return;
+    if (observedCursors.has(cursor)) throw new Error("Langfuse returned a repeated observation cursor");
+    observedCursors.add(cursor);
+    params.set("cursor", cursor);
   }
-  return ids.slice(0, limit);
+}
+
+async function traceIdsSince(config: LangfuseConfig, since: string, limit: number): Promise<string[]> {
+  const ids = new Set<string>();
+  const params = new URLSearchParams({ name: "startup-ask", fromStartTime: new Date(since).toISOString() });
+  for await (const page of observationPages(config, params)) {
+    for (const row of page) {
+      if (typeof row.traceId === "string") ids.add(row.traceId);
+      if (ids.size >= limit) return [...ids];
+    }
+  }
+  return [...ids];
+}
+
+async function traceObservations(config: LangfuseConfig, id: string) {
+  const observations: Record<string, unknown>[] = [];
+  for await (const page of observationPages(config, new URLSearchParams({ traceId: id }))) {
+    observations.push(...page.map(row => ({
+      ...row,
+      metadata: Object.fromEntries(Object.entries(record(row.metadata)).map(([key, value]) => {
+        if (typeof value !== "string") return [key, value];
+        try { return [key, JSON.parse(value) as unknown]; }
+        catch { return [key, value]; }
+      })),
+    })));
+  }
+  return { id, observations };
 }
 
 async function main(): Promise<void> {
@@ -517,7 +543,7 @@ async function main(): Promise<void> {
     const ids = args.traceIds.length > 0 ? args.traceIds : await traceIdsSince(config, args.since!, args.limit);
     turns = [];
     for (const id of ids) {
-      const parsed = parseLangfuseTrace(record(await langfuseGet(config, `/api/public/traces/${encodeURIComponent(id)}`)));
+      const parsed = parseLangfuseTrace(await traceObservations(config, id));
       if (parsed) turns.push(parsed);
     }
   }

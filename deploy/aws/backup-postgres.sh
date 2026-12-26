@@ -30,7 +30,18 @@ KEY="backups/postgres-${STAMP}.sql.gz"
 umask 077
 BACKUP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/heytutor-db-backup.XXXXXX")"
 trap 'rm -f -- "${BACKUP_DIR}/postgres.sql.gz"; rmdir -- "$BACKUP_DIR"' EXIT
-pg_dump "$DATABASE_URL" --no-owner --no-acl | gzip > "${BACKUP_DIR}/postgres.sql.gz"
+# Prisma's pool settings are not libpq connection parameters.
+DUMP_URL="$(node -e '
+  try {
+    const url = new URL(process.env.DATABASE_URL);
+    for (const key of ["connection_limit", "pool_timeout", "pgbouncer", "schema"]) url.searchParams.delete(key);
+    process.stdout.write(url.href);
+  } catch {
+    console.error("Invalid PostgreSQL connection URL");
+    process.exitCode = 1;
+  }
+')"
+pg_dump "$DUMP_URL" --no-owner --no-acl | gzip > "${BACKUP_DIR}/postgres.sql.gz"
 # The instance may create backups, but cannot read, delete or overwrite one.
 # PutObject is intentionally used instead of the unconditional s3 cp uploader.
 aws s3api put-object --bucket "$BUCKET" --key "$KEY" \

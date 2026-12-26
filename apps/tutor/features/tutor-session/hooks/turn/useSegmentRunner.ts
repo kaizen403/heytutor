@@ -652,6 +652,7 @@ export function useSegmentRunner({
           signal: browserVoice ? "speech-synthesis-start" : startSignal?.signal ?? "unknown",
           leadMs: startSignal?.signal === "audio-context-scheduled" ? startSignal.leadMs : 0,
           muted: tts.isMuted?.() ?? false,
+          teaching: hasNarration && segment.delivery !== "opening",
         });
         if (usingBrowserFallback) tel?.mark("tts-startup-accepted", {
           segment_index: index,

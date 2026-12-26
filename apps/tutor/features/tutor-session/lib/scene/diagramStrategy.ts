@@ -11,7 +11,7 @@ export interface DiagramStrategyContext {
   subject?: DiagramSubject;
   strictSubjects?: readonly DiagramSubject[];
   /**
-   * Server switch `OPTICS_ARCHETYPE_IN_STRICT=on` (default off), sent with
+   * Server switch `OPTICS_ARCHETYPE_IN_STRICT` (default on), sent with
    * begin-turn. Only true lets strict draw the owning optics archetype;
    * false or undefined (an older server) means off.
    */

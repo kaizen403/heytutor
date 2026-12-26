@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { calculateLlmCostDetails, resolveLlmRateLane, type UsageCounts } from "../obs/usageCost";
-import { RELAY_HIDDEN_PROMPT_TOKENS } from "../llm/llmProvider";
+import { completionTokenCap, providerChatBody, RELAY_HIDDEN_PROMPT_TOKENS, type LlmEndpoint } from "../llm/llmProvider";
+import { COMPACT_TEACHING_INSTRUCTION, COMPACT_TEACHING_MAX_TOKENS } from "../llm/teachingTransport";
+import { TUTOR_SYSTEM_PROMPT } from "../../../../packages/tutor-core/src/llm/systemPrompt";
 import { billingResponse } from "./errors";
 import type { SpendActor } from "./actor";
 import { acquirePaidCall, getTurnGrant, syncGrantUsdRemaining, type PaidCallKind, type TurnGrant, PAID_CALL_LIMITS } from "./grant";
@@ -25,6 +27,9 @@ export async function reservePaidUsage(input: {
   kind: PaidCallKind;
   traceId?: string;
   usd: number;
+  keepForTeachingMillicents?: number;
+  /** Return a lower opening cost if this logical call can use a smaller request. */
+  onInsufficientBudget?: () => number | undefined;
 }): Promise<PaidUsageReservation | Response> {
   const grant = input.grant ?? getTurnGrant(input.actor.userId);
   const acquired = grant ? acquirePaidCall(grant, input.kind, input.traceId) : { release: () => {} };
@@ -48,14 +53,25 @@ export async function reservePaidUsage(input: {
     syncGrantUsdRemaining(input.actor.userId, balance.remainingMillicents);
     return billingResponse(balance.remainingMillicents > 0 ? "retry_budget" : "out_of_credits", balance.remainingPct);
   };
-  const millicents = Math.max(1, Math.ceil(input.usd * 1000));
-  if (!Number.isSafeInteger(millicents)) { acquired.release(); return unavailable(); }
-  if (millicents > 100_000) {
-    acquired.release();
-    try { return await budgetDenial(); } catch { return unavailable(); }
-  }
+  let millicents = Math.max(1, Math.ceil(input.usd * 1000));
+  let reduced = false;
+  const tryReducedBudget = () => {
+    if (reduced) return false;
+    const usd = input.onInsufficientBudget?.();
+    if (usd === undefined) return false;
+    const smaller = Math.max(1, Math.ceil(usd * 1000));
+    if (!Number.isSafeInteger(smaller) || smaller >= millicents || smaller > 100_000) return false;
+    reduced = true;
+    millicents = smaller;
+    return true;
+  };
   let receipt: Awaited<ReturnType<typeof reservePeriodUsage>> = null;
   try {
+    if (!Number.isSafeInteger(millicents)) { acquired.release(); return unavailable(); }
+    if (millicents > 100_000 && !tryReducedBudget()) {
+      acquired.release();
+      return await budgetDenial();
+    }
     // Ancillary work (notes and suggestions) can start without a lesson grant.
     // Its allowance still comes from the authenticated account's server state.
     let planId = grant?.planId;
@@ -65,12 +81,20 @@ export async function reservePaidUsage(input: {
       planId = isKnownPlanId(user.planId) ? user.planId : BILLING_PLANS.free;
     }
     let denial: UsageReservationDenial | undefined;
-    if (!bypass) receipt = await reservePeriodUsage({
-      userId: input.actor.userId, planId: planId ?? BILLING_PLANS.free,
-      traceId: reservationTraceId,
-      kind: input.kind, millicents, maxCalls: PAID_CALL_LIMITS[input.kind],
-      onDenied: reason => { denial = reason; },
-    });
+    if (!bypass) {
+      const reserve = () => reservePeriodUsage({
+        userId: input.actor.userId, planId: planId ?? BILLING_PLANS.free,
+        traceId: reservationTraceId,
+        kind: input.kind, millicents, maxCalls: PAID_CALL_LIMITS[input.kind],
+        keepForTeachingMillicents: input.keepForTeachingMillicents,
+        onDenied: reason => { denial = reason; },
+      });
+      receipt = await reserve();
+      if (!receipt && denial === "insufficient_balance" && tryReducedBudget()) {
+        denial = undefined;
+        receipt = await reserve();
+      }
+    }
     if (!bypass && !receipt) {
       acquired.release();
       if (denial === "concurrent_limit" || denial === "call_limit") return billingResponse(denial === "call_limit" ? "rate_limited" : "concurrent_limit", null);
@@ -107,6 +131,7 @@ export async function reservePaidUsage(input: {
         traceId: reservationTraceId, kind: input.kind,
         reservationId: receipt.id, millicents: total - reservedMillicents,
         maxCalls: PAID_CALL_LIMITS[input.kind],
+        keepForTeachingMillicents: input.keepForTeachingMillicents,
         onDenied: reason => { denial = reason; },
       });
       if (!extended) return denial === "insufficient_balance" || denial === "request_limit" ? await budgetDenial() : unavailable();
@@ -146,6 +171,19 @@ export function maximumLlmCost(messages: unknown, maxTokens: number, models: rea
     input: input + (resolveLlmRateLane(model) === "openai-compat" ? RELAY_HIDDEN_PROMPT_TOKENS : 0),
     output: maxTokens,
   }, { model }).total ?? 0)) * attempts;
+}
+
+/** Lower bound for a compact lesson. Live teaching always sends the lesson
+ * system prompt, and a compact retry also prepends the brief-lesson instruction.
+ * An empty-message quote would admit a turn that the later teaching reservation
+ * cannot fund. The final reservation still prices the actual prompt. */
+export function minimumTeachingReservation(llm: LlmEndpoint, model: string): number {
+  const messages = [
+    { role: "system", content: COMPACT_TEACHING_INSTRUCTION },
+    { role: "system", content: TUTOR_SYSTEM_PROMPT },
+  ];
+  const body = providerChatBody({ thinking: { type: "disabled" }, max_tokens: COMPACT_TEACHING_MAX_TOKENS, messages }, llm);
+  return Math.max(1, Math.ceil(maximumLlmCost(messages, completionTokenCap(body), [model]) * 1000));
 }
 
 export function actualLlmCost(usage: UsageCounts | undefined, model: string): number | undefined {

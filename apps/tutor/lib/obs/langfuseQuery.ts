@@ -1,5 +1,5 @@
 import { isLangfuseConfigured } from "./langfuse";
-import { scopedTraceId, scopedSessionId } from "./traceOwnership";
+import { langfuseTraceId, scopedTraceId, scopedSessionId } from "./traceOwnership";
 import { prisma } from "../db/prisma";
 import {
   aggregateRunCost,
@@ -10,7 +10,6 @@ import {
 
 const QUERY_TIMEOUT_MS = 8_000;
 const MAX_SESSIONS = 40;
-const MAX_TRACES_PER_SESSION = 20;
 const MAX_LOG_TRACES = 100;
 const LOG_TRACE_BATCH_SIZE = 25;
 /** One v2 page. Forty lectures fit in a handful of these instead of one traces call each. */
@@ -108,17 +107,6 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }
 
-function readTraceIds(payload: unknown): string[] {
-  if (!isRecord(payload) || !Array.isArray(payload.data)) return [];
-  const ids: string[] = [];
-  for (const row of payload.data) {
-    if (isRecord(row) && typeof row.id === "string") {
-      ids.push(row.id);
-    }
-  }
-  return ids;
-}
-
 function readObservations(payload: unknown, sessionId: string): CostObservation[] {
   const rows = isRecord(payload) && Array.isArray(payload.observations)
     ? payload.observations
@@ -133,15 +121,6 @@ function readObservations(payload: unknown, sessionId: string): CostObservation[
     if (parsed) observations.push(parsed);
   }
   return observations;
-}
-
-async function fetchSessionTraceIds(
-  credentials: LangfuseCredentials,
-  sessionId: string,
-): Promise<string[]> {
-  const path = `/api/public/traces?sessionId=${encodeURIComponent(sessionId)}&limit=${MAX_TRACES_PER_SESSION}`;
-  const payload = await langfuseGet(credentials, path);
-  return readTraceIds(payload).slice(0, MAX_TRACES_PER_SESSION);
 }
 
 export async function fetchRunCostForTraces(traceIds: string[], ownersByTraceId: ReadonlyMap<string, string> = new Map()): Promise<{
@@ -166,7 +145,7 @@ export async function fetchRunCostForTraces(traceIds: string[], ownersByTraceId:
       const userId = ownersByTraceId.get(traceId);
       // Prefer the authenticated owner's namespace; historical raw ids remain
       // a read-only fallback for this trusted admin lookup.
-      candidates.set(traceId, userId ? [scopedTraceId(userId, traceId), traceId] : [traceId]);
+      candidates.set(traceId, userId ? [langfuseTraceId(traceId, userId), scopedTraceId(userId, traceId), traceId] : [langfuseTraceId(traceId), traceId]);
     }
     const observations: CostObservation[] = [];
     const pending: string[][] = [];

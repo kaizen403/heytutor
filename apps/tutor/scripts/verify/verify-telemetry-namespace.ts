@@ -10,17 +10,6 @@ Object.assign(process.env, {
 globalThis.fetch = async () => { throw new Error("Only explicitly installed fake observation reads are permitted"); };
 const root = resolve(import.meta.dirname, "../..");
 const load = createRequire(import.meta.url);
-const observedIds: Array<{ id: string; sessionId?: string }> = [];
-type Span = { span: () => Span };
-const span = (): Span => ({ span });
-class FakeLangfuse {
-  trace(value: { id: string; sessionId?: string }) {
-    observedIds.push(value);
-    return { generation: () => ({ update: () => undefined, end: () => undefined }), update: () => undefined, span };
-  }
-  async flushAsync(): Promise<void> {}
-}
-mock.module(load.resolve("langfuse"), { namedExports: { Langfuse: FakeLangfuse } });
 mock.module(resolve(root, "lib/db/prisma.ts"), {
   namedExports: { prisma: { board: { findMany: async () => [{ id: "board-one", userId: "student-one" }] } } },
 });
@@ -37,18 +26,33 @@ test("reusing a retired client trace id cannot target another account's vendor t
   assert.notEqual(victimId, namespace.scopedSessionId("student-one", "reusable-trace"));
 });
 
-test("LLM, speech, and client telemetry writes share the authenticated account's vendor namespace", () => {
-  observedIds.length = 0;
-  observations.startTurnTrace({ userId: "student-one", traceId: "reusable-trace", sessionId: "board-one" });
-  observations.recordTtsSpan({ userId: "student-one", traceId: "reusable-trace", sessionId: "board-one", characters: 10, model: "sonic-3", voiceId: "fake", transport: "http" });
-  observations.recordTurnEvents({ userId: "student-one", traceId: "reusable-trace", sessionId: "board-one", events: [{ name: "thinking", startTime: new Date().toISOString(), endTime: new Date().toISOString() }] });
-  observations.updateTurnTrace({ userId: "student-one", traceId: "reusable-trace", sessionId: "board-one", metadata: { client_telemetry: { cancelled: true } } });
-  assert.equal(observedIds.length, 4);
-  assert(observedIds.every(row => row.id === namespace.scopedTraceId("student-one", "reusable-trace")));
-  assert(observedIds.every(row => row.sessionId === namespace.scopedSessionId("student-one", "board-one")));
-  observations.updateTurnTrace({ userId: "student-two", traceId: "reusable-trace", sessionId: "board-one", metadata: {} });
-  assert.notEqual(observedIds.at(-1)?.id, observedIds[0]?.id);
-  assert.notEqual(observedIds.at(-1)?.sessionId, observedIds[0]?.sessionId);
+test("LLM, speech, and client events use the same authenticated vendor trace and session", async () => {
+  type Span = { traceId: string; name: string; attributes: Array<{ key: string; value: { stringValue: string } }> };
+  const sent: Span[] = [];
+  globalThis.fetch = async (input, init) => {
+    const url = new URL(String(input));
+    assert.equal(url.pathname, "/api/public/otel/v1/traces");
+    assert.equal(new Headers(init?.headers).get("x-langfuse-ingestion-version"), "4");
+    sent.push(...JSON.parse(String(init?.body)).resourceSpans[0].scopeSpans[0].spans);
+    return Response.json({});
+  };
+  const context = { userId: "student-one", traceId: "reusable-trace", sessionId: "board-one" };
+  observations.endLlmGeneration(observations.startTurnTrace(context), { output: "example" });
+  observations.recordTtsSpan({ ...context, characters: 10, model: "sonic-3", voiceId: "fake", transport: "http" });
+  const now = new Date().toISOString();
+  observations.recordTurnEvents({ ...context, events: [{ name: "thinking", startTime: now, endTime: now }] });
+  observations.updateTurnTrace({ ...context, metadata: { client_telemetry: { cancelled: true } } });
+  await observations.flushSafely();
+  assert.equal(sent.length, 4);
+  const id = namespace.langfuseTraceId(context.traceId, context.userId);
+  assert.match(id, /^[a-f0-9]{32}$/);
+  assert(sent.every(row => row.traceId === id));
+  const session = (row: Span) => row.attributes.find(attr => attr.key === "langfuse.session.id")?.value.stringValue;
+  assert(sent.every(row => session(row) === namespace.scopedSessionId(context.userId, context.sessionId)));
+  observations.updateTurnTrace({ ...context, userId: "student-two", metadata: {} });
+  await observations.flushSafely();
+  assert.notEqual(sent.at(-1)?.traceId, id);
+  assert.notEqual(session(sent.at(-1)!), session(sent[0]!));
 });
 
 function usage(sessionId: string, traceId: string) {

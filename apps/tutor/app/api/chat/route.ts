@@ -36,7 +36,7 @@ import {
 import { parseProviderUsage, usageDetailsFromParsed } from "@/lib/obs/providerUsage";
 import { markGrantInUse, type TurnGrant } from "@/lib/billing/grant";
 import type { SpendActor } from "@/lib/billing/actor";
-import { reservePaidUsage, maximumLlmCost, actualLlmCost, holdPaidUsage, type PaidUsageReservation } from "@/lib/billing/paidUsage";
+import { reservePaidUsage, maximumLlmCost, minimumTeachingReservation, actualLlmCost, holdPaidUsage, type PaidUsageReservation } from "@/lib/billing/paidUsage";
 import { readBoundedText, RequestBodyError } from "@/lib/http/requestBody";
 import { isTeachingHedge, serverChatBody } from "@/lib/llm/chatRequest";
 import { applyPlannerSpeedSettings, plannerTierCostMultiplier } from "@/lib/llm/planningSpeed";
@@ -77,7 +77,10 @@ import {
   classifyTeachingFailure,
   nextTeachingAttempt,
   readTeachingStartupRetry,
+  COMPACT_TEACHING_INSTRUCTION,
+  COMPACT_TEACHING_MAX_TOKENS,
   resolveTeachingContentBudget,
+  resolveTeachingModel,
   resolveTeachingModelRoute,
   resolveTeachingReasoningEffort,
   teachingAttemptModel,
@@ -367,13 +370,18 @@ function injectStreamOptions(
   reasoningEffort: ReasoningEffort,
   codeLesson: boolean,
   llm: LlmEndpoint,
+  compact = false,
 ): string {
   try {
     const parsed = serverChatBody(JSON.parse(bodyText));
-    const contentBudget = resolveTeachingContentBudget({
-      codeLesson,
-      env: process.env,
-    });
+    const contentBudget = compact ? COMPACT_TEACHING_MAX_TOKENS : resolveTeachingContentBudget({ codeLesson, env: process.env });
+    if (compact) {
+      const messages = parsed.messages as Array<{ role: string; content: string }>;
+      messages.unshift({
+        role: "system",
+        content: COMPACT_TEACHING_INSTRUCTION,
+      });
+    }
 
     parsed.model = serverModel;
     parsed.stream = true;
@@ -728,7 +736,9 @@ async function handlePlannerRequest({
     // Hold the first attempt only. A balance that can pay for one scene plan
     // must not be refused because a later retry might also be needed.
     const openingUsd = plannerModels.reduce((max, model) => Math.max(max, plannerAttemptUsd(model)), 0);
-    const reserved = await reservePaidUsage({ actor, grant, kind: "planner", traceId, usd: openingUsd });
+    const keepForTeachingMillicents = grant?.lessonTraceId === traceId
+      ? minimumTeachingReservation(llm, resolveTeachingModel(process.env, { fastMode })) : undefined;
+    const reserved = await reservePaidUsage({ actor, grant, kind: "planner", traceId, usd: openingUsd, keepForTeachingMillicents });
     if (reserved instanceof Response) return reserved;
     reservation = reserved;
     const plannerReservation = reserved;
@@ -1180,17 +1190,30 @@ export async function POST(request: Request): Promise<Response> {
     afterReasoningOnly: request.headers.get("x-heytutor-reasoning-retry") === "1",
   });
   const TEACHING_UPSTREAM_ATTEMPTS = 3;
-  // Same body for every deployment; only `model` differs.
-  const bodyFor = (model: string) => injectStreamOptions(rawBody, model, reasoningEffort, isCodeLessonTurn, llm);
-  const providerBody = JSON.parse(bodyFor(route.model)) as Record<string, unknown>;
+  let compact = false;
+  const bodyFor = (model: string) => injectStreamOptions(rawBody, model, compact ? "none" : reasoningEffort, isCodeLessonTurn, llm, compact);
+  let providerBody = JSON.parse(bodyFor(route.model)) as Record<string, unknown>;
   const attemptCostFor = (model: string) =>
     maximumLlmCost(providerBody.messages, completionTokenCap(providerBody), [model]);
-  // Admit a complete first generation. Later attempts grow this same durable
-  // receipt immediately before dispatch, rather than requiring three lessons'
-  // maximum cost to be affordable before the student can hear the first one.
-  const reservedUsd = attemptCostFor(teachingAttemptModel(route, 0, TEACHING_UPSTREAM_ATTEMPTS));
-  const reserved = await reservePaidUsage({ actor, grant, kind: "teaching", traceId, usd: reservedUsd });
-  if (reserved instanceof Response) return reserved;
+  const firstModel = teachingAttemptModel(route, 0, TEACHING_UPSTREAM_ATTEMPTS);
+  const reserved = await reservePaidUsage({
+    actor, grant, kind: "teaching", traceId, usd: attemptCostFor(firstModel),
+    onInsufficientBudget: () => {
+      if (isCodeLessonTurn || teachingHedge || requestSignal.aborted) return undefined;
+      compact = true;
+      providerBody = JSON.parse(bodyFor(route.model)) as Record<string, unknown>;
+      teachingMetadata.teaching_compact_budget = true;
+      return attemptCostFor(firstModel);
+    },
+  });
+  if (reserved instanceof Response) {
+    endLlmGeneration(turnTrace, {
+      output: PUBLIC_CHAT_ERROR, metadata: { ...teachingMetadata, error: true, reason: "initial_reservation_denied", status: reserved.status },
+      updateTrace: false, level: "WARNING",
+    });
+    flushInBackground();
+    return reserved;
+  }
   reservation = reserved;
 
   tutorDebug("chat", "forwarding to provider", {

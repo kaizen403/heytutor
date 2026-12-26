@@ -762,6 +762,14 @@ async function verifyFirstAudibleHelpers() {
   assert.equal(h.batches[0]!.traceMetadata?.first_audible_since_ask_ms, 41_040);
   const firstByte = h.batches[0]!.events.find((event) => event.name === "tts-first-byte")!;
   assert.deepEqual(firstByte.metadata, { segment_index: 0, since_request_ms: 812, transport: "ws", prefetched: false });
+  h.clock.now = 49_000;
+  recordFirstAudible(tel, { segmentIndex: 2, transport: "provider", signal: "html-audio-playing", leadMs: 0, teaching: true });
+  h.clock.now = 50_000;
+  recordFirstAudible(tel, { segmentIndex: 3, transport: "provider", signal: "html-audio-playing", leadMs: 0, teaching: true });
+  await settle();
+  const firstTeaching = h.batches.flatMap(batch => batch.events).filter(event => event.name === "first-teaching-audible");
+  assert.equal(firstTeaching.length, 1);
+  assert.equal(firstTeaching[0]!.metadata?.since_ask_ms, 49_000, "an opening must not count as first teaching");
   // Replay refs and verify fakes carry partial objects; the helpers must not throw.
   recordFirstAudible({ mark() {} } as unknown as TurnTelemetry, { segmentIndex: 0, transport: "browser", signal: "speech-synthesis-start", leadMs: 0 });
   recordFirstAudible(null, { segmentIndex: 0, transport: "browser", signal: "speech-synthesis-start", leadMs: 0 });
@@ -1064,7 +1072,7 @@ function verifyValidationTotals() {
   assert(!empty.stages.some((stage) => stage.name.startsWith("scene-candidate-validation")), "no recorded validations cannot prove zero validation work");
   const printed = `${formatTurn(turn)}\n${formatSummary([turn])}`;
   assert(printed.includes("recorded call intervals") && printed.includes("not additive wall time"), "reports disclose partial capture and overlapping callback work");
-  assert(printed.includes("first useful teaching audio is not measured"), "parser STEP time is never a useful-audio proxy");
+  assert(printed.includes("Teaching-first-step marks parsing"), "parser STEP time is never a useful-audio proxy");
 }
 
 function verifyReportParsing() {

@@ -28,7 +28,7 @@ export interface BeginTurnOk {
   diagramYieldPolicy?: DiagramYieldPolicy;
   /** True only when the server set DIAGRAM_CURVE_LABELS=on. */
   diagramCurveLabels?: boolean;
-  /** True only when the server set OPTICS_ARCHETYPE_IN_STRICT=on. */
+  /** True when the server enables the verified optics fallback. */
   opticsArchetypeInStrict?: boolean;
   /** True only when the server set SOLVER_DISAGREEMENT_STOPS=on. */
   solverDisagreementStops?: boolean;

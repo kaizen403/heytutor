@@ -1,14 +1,9 @@
 import type { TtsProvider } from "../tts/providerConfig";
-import { createHash, randomUUID } from "crypto";
-import {
-  Langfuse,
-  type LangfuseGenerationClient,
-  type LangfuseSpanClient,
-  type LangfuseTraceClient,
-} from "langfuse";
+import { randomUUID } from "crypto";
+import { enqueueObservation, flushObservations, observationId } from "./langfuseOtlp";
 import { resolveFireworksModel } from "@/lib/llm/fireworksModels";
 import { resolveLlmEndpoint } from "@/lib/llm/llmProvider";
-import { scopedTraceId, scopedSessionId } from "./traceOwnership";
+import { langfuseTraceId, scopedSessionId } from "./traceOwnership";
 import { TraceTagRegistry } from "./traceTags";
 import {
   calculateLlmCostDetails,
@@ -16,49 +11,19 @@ import {
   type CostDetails,
 } from "./usageCost";
 
-let client: Langfuse | null | undefined;
 const traceTags = new TraceTagRegistry();
 
-export function isLangfuseConfigured(): boolean {
+function getConfig() {
   const flag = process.env.LANGFUSE_ENABLED;
-  if (flag === "false" || flag === "0") {
-    return false;
-  }
-
   const publicKey = process.env.LANGFUSE_PUBLIC_KEY;
   const secretKey = process.env.LANGFUSE_SECRET_KEY;
-  const baseUrl = process.env.LANGFUSE_HOST ?? process.env.LANGFUSE_BASE_URL;
-
-  return Boolean(publicKey && secretKey && baseUrl);
+  const host = process.env.LANGFUSE_HOST ?? process.env.LANGFUSE_BASE_URL;
+  return flag !== "false" && flag !== "0" && publicKey && secretKey && host
+    ? { host, publicKey, secretKey } : null;
 }
 
-function isLangfuseEnabled(): boolean {
-  return isLangfuseConfigured();
-}
-
-function getClient(): Langfuse | null {
-  if (client !== undefined) {
-    return client;
-  }
-
-  if (!isLangfuseEnabled()) {
-    client = null;
-    return client;
-  }
-
-  const publicKey = process.env.LANGFUSE_PUBLIC_KEY!;
-  const secretKey = process.env.LANGFUSE_SECRET_KEY!;
-  const baseUrl = process.env.LANGFUSE_HOST ?? process.env.LANGFUSE_BASE_URL!;
-
-  client = new Langfuse({
-    publicKey,
-    secretKey,
-    baseUrl,
-    requestTimeout: 3000,
-    flushInterval: 0,
-    flushAt: 1000,
-  });
-  return client;
+export function isLangfuseConfigured(): boolean {
+  return getConfig() !== null;
 }
 
 export function genTraceId(): string {
@@ -72,8 +37,14 @@ function buildTraceTags(extra?: string[]): string[] {
 
 export interface TurnTrace {
   traceId: string;
-  trace: LangfuseTraceClient | null;
-  generation: LangfuseGenerationClient | null;
+  observation: {
+    traceId: string;
+    name: string;
+    startMs: number;
+    traceAttributes: Record<string, unknown>;
+    input?: string;
+  } | null;
+  plannerRequestId?: string;
   model: string;
 }
 
@@ -94,9 +65,19 @@ export interface StartTurnTraceParams {
   tags?: string[];
 }
 
-/** Derived from the owned trace id, so a client can only address generations in its own traces. */
-export function plannerGenerationId(scopedTrace: string, plannerRequestId: string): string {
-  return createHash("sha256").update(`heytutor:planner-generation:v1\0${scopedTrace}\0${plannerRequestId}`).digest("hex");
+function traceContext(userId: string | undefined, traceId: string, sessionId?: string, name = "tutor-turn", tags?: string[]) {
+  const id = langfuseTraceId(traceId, userId);
+  return {
+    traceId: id,
+    traceAttributes: {
+      "langfuse.trace.name": name,
+      "langfuse.user.id": userId,
+      "langfuse.session.id": userId && sessionId ? scopedSessionId(userId, sessionId) : sessionId,
+      "langfuse.environment": process.env.VERCEL_ENV ?? process.env.NODE_ENV ?? "development",
+      "langfuse.release": process.env.SENTRY_RELEASE,
+      "langfuse.trace.tags": tags ?? traceTags.appendKnown(id, []) ?? buildTraceTags(),
+    },
+  };
 }
 
 export function startTurnTrace({
@@ -112,34 +93,17 @@ export function startTurnTrace({
   plannerRequestId,
   tags,
 }: StartTurnTraceParams): TurnTrace | null {
-  const lf = getClient();
+  if (!getConfig()) return null;
 
-  if (!lf) {
-    return null;
-  }
-
-  const serverModel =
-    model ?? resolveFireworksModel();
-  const id = userId ? scopedTraceId(userId, traceId) : traceId;
-
-  const trace = lf.trace({
-    id,
-    name,
-    userId,
-    sessionId: userId && sessionId ? scopedSessionId(userId, sessionId) : sessionId,
-    metadata: userId ? { client_trace_id: traceId, client_session_id: sessionId } : undefined,
-    ...(input ? { input } : {}),
-    tags: traceTags.remember(id, buildTraceTags([...(tags ?? []), ...(mock ? ["mock"] : [])])),
-  });
-
-  const generation = trace.generation({
-    ...(plannerRequestId ? { id: plannerGenerationId(id, plannerRequestId) } : {}),
+  const id = langfuseTraceId(traceId, userId);
+  const currentTags = traceTags.remember(id, buildTraceTags([...(tags ?? []), ...(mock ? ["mock"] : [])]));
+  const observation = {
+    ...traceContext(userId, traceId, sessionId, name, currentTags),
     name: generationName,
-    model: serverModel,
     input: generationInput ?? input,
-  });
-
-  return { traceId, trace, generation, model: serverModel };
+    startMs: Date.now(),
+  };
+  return { traceId, observation, model: model ?? resolveFireworksModel(), plannerRequestId };
 }
 
 export interface EndLlmGenerationParams {
@@ -181,52 +145,34 @@ export function endLlmGeneration(
     costMultiplier = 1,
   }: EndLlmGenerationParams,
 ): void {
-  if (!turn?.generation) {
-    return;
-  }
+  if (!turn?.observation) return;
+  const observation = turn.observation;
+  turn.observation = null;
+  if (model) turn.model = model;
 
-  if (model && model !== turn.model) {
-    turn.generation.update({ model });
-    turn.model = model;
-  }
-
-  const baseCostDetails = mock
-    ? zeroCostDetails()
-    : usageDetails
-      ? calculateLlmCostDetails(usageDetails, { model: model ?? turn.model })
-      : undefined;
-  const costDetails = baseCostDetails && costMultiplier === 2
-    ? Object.fromEntries(Object.entries(baseCostDetails).map(([key, value]) => [key, value * 2]))
-    : baseCostDetails;
-
-  const generationMetadata = {
-    ...metadata,
-    ...(costDetails ? { pricing_source: mock ? "mock" : "env" } : {}),
-  };
-
-  turn.generation.end({
+  const baseCost = mock ? zeroCostDetails() : usageDetails
+    ? calculateLlmCostDetails(usageDetails, { model: turn.model }) : undefined;
+  const cost = baseCost && Object.fromEntries(Object.entries(baseCost).map(([key, value]) => [key, value * costMultiplier]));
+  enqueueObservation({
+    ...observation,
+    type: "generation",
+    model: turn.model,
+    endMs: Date.now(),
     output,
-    usageDetails,
-    metadata: generationMetadata,
-    costDetails,
-    ...(level ? { level } : {}),
-  });
-
-  if (!updateTrace) {
-    return;
-  }
-
-  turn.trace?.update({
-    output,
-    metadata:
-      costDetails && !mock
-        ? {
-            llm_cost_usd: costDetails.total,
-            llm_input_tokens: usageDetails?.input,
-            llm_output_tokens: usageDetails?.output,
-            llm_model: turn.model,
-          }
-        : undefined,
+    level,
+    usage: usageDetails,
+    cost,
+    metadata: {
+      ...metadata,
+      ...(turn.plannerRequestId ? { planner_request_id: turn.plannerRequestId } : {}),
+      ...(cost ? { pricing_source: mock ? "mock" : "env" } : {}),
+      ...(updateTrace && cost && !mock ? {
+        llm_cost_usd: cost.total,
+        llm_input_tokens: usageDetails?.input,
+        llm_output_tokens: usageDetails?.output,
+        llm_model: turn.model,
+      } : {}),
+    },
   });
 }
 
@@ -253,41 +199,17 @@ export function recordTtsSpan({
   transport,
   latencyMs,
 }: RecordTtsSpanParams): void {
-  const lf = getClient();
+  if (!getConfig() || !traceId || characters <= 0) return;
 
-  if (!lf || !traceId || characters <= 0) {
-    return;
-  }
-
-  const trace = lf.trace({
-    id: userId ? scopedTraceId(userId, traceId) : traceId,
-    sessionId: userId && sessionId ? scopedSessionId(userId, sessionId) : sessionId,
-  });
-  const generation = trace.generation({
-    name: "tts-segment",
-    model,
+  const endMs = Date.now();
+  const cost = transport === "browser-fallback"
+    ? { characters: 0, total: 0 }
+    : calculateTtsCostDetails(characters, { model, provider });
+  enqueueObservation({
+    ...traceContext(userId, traceId, sessionId), name: "tts-segment", type: "generation", model,
+    startMs: endMs - Math.max(0, latencyMs ?? 0), endMs, usage: { characters }, cost,
     metadata: {
-      voice_id: voiceId,
-      provider,
-      transport,
-      latency_ms: latencyMs,
-    },
-  });
-
-  const costDetails =
-    transport === "browser-fallback"
-      ? { characters: 0, total: 0 }
-      : calculateTtsCostDetails(characters, { model, provider });
-
-  generation.end({
-    usageDetails: { characters },
-    costDetails,
-    metadata: {
-      voice_id: voiceId,
-      provider,
-      transport,
-      latency_ms: latencyMs,
-      tts_cost_usd: costDetails.total,
+      voice_id: voiceId, provider, transport, latency_ms: latencyMs, tts_cost_usd: cost.total,
       pricing_source: transport === "browser-fallback" ? "free" : "env",
     },
   });
@@ -319,136 +241,50 @@ export interface UpdateTurnTraceParams {
   tags?: string[];
 }
 
-function createTimedSpan(
-  parent: LangfuseTraceClient | LangfuseSpanClient,
-  event: TurnTelemetryEvent,
-): LangfuseSpanClient {
-  const span = parent.span({
-    name: event.name,
-    startTime: new Date(event.startTime),
-    endTime: new Date(event.endTime),
-    metadata: event.metadata,
-    level: event.level,
-  });
+export function recordTurnEvents({ userId, traceId, sessionId, events }: RecordTurnEventsParams): void {
+  if (!getConfig() || !traceId) return;
 
-  return span;
-}
-
-export function recordTurnEvents({
-  userId,
-  traceId,
-  sessionId,
-  events,
-}: RecordTurnEventsParams): void {
-  const lf = getClient();
-
-  if (!lf || !traceId || events.length === 0) {
-    return;
-  }
-
-  const trace = lf.trace({
-    id: userId ? scopedTraceId(userId, traceId) : traceId,
-    sessionId: userId && sessionId ? scopedSessionId(userId, sessionId) : sessionId,
-  });
-  const spanClients = new Map<string, LangfuseSpanClient>();
-
-  const rootEvents = events.filter((event) => !event.parentName);
-  const childEvents = events.filter((event) => event.parentName);
-
-  for (const event of rootEvents) {
-    const span = createTimedSpan(trace, event);
-    spanClients.set(event.name, span);
-  }
-
-  for (const event of childEvents) {
-    const parent = event.parentName ? spanClients.get(event.parentName) : undefined;
-
-    if (parent) {
-      const span = createTimedSpan(parent, event);
-      spanClients.set(event.name, span);
-      continue;
-    }
-
-    const span = createTimedSpan(trace, event);
-    spanClients.set(event.name, span);
+  const context = traceContext(userId, traceId, sessionId);
+  const rootEvents = events.filter(event => !event.parentName);
+  const spanIds = new Map<string, string>();
+  for (const event of [...rootEvents, ...events.filter(event => event.parentName)]) {
+    const spanId = observationId();
+    enqueueObservation({
+      ...context, type: "span", spanId, name: event.name, level: event.level, metadata: event.metadata,
+      startMs: Date.parse(event.startTime), endMs: Date.parse(event.endTime),
+      parentSpanId: event.parentName ? spanIds.get(event.parentName) : undefined,
+    });
+    spanIds.set(event.name, spanId);
   }
 }
 
 export type PlannerAbortReport = "superseded" | "deadline" | "turn_cancelled";
 
-/**
- * The server only sees the client close an aborted planner request; the
- * client names why. Langfuse merges this metadata into the generation the
- * chat route already ended.
- */
-export function recordPlannerAbortReason({
-  userId,
-  traceId,
-  plannerRequestId,
-  abortReason,
-}: {
-  userId?: string;
-  traceId: string;
-  plannerRequestId: string;
-  abortReason: PlannerAbortReport;
+/** V4 observations are immutable. Correlate the client report with the planner request ID. */
+export function recordPlannerAbortReason({ userId, traceId, plannerRequestId, abortReason }: {
+  userId?: string; traceId: string; plannerRequestId: string; abortReason: PlannerAbortReport;
 }): void {
-  const lf = getClient();
-
-  if (!lf || !traceId) {
-    return;
-  }
-
-  const id = userId ? scopedTraceId(userId, traceId) : traceId;
-  lf._updateGeneration({
-    id: plannerGenerationId(id, plannerRequestId),
-    traceId: id,
-    metadata: { abort_reason: abortReason, abort_reason_source: "client" },
+  if (!getConfig() || !traceId) return;
+  enqueueObservation({
+    ...traceContext(userId, traceId), type: "span", name: "planner-abort-attributed", startMs: Date.now(),
+    metadata: { planner_request_id: plannerRequestId, abort_reason: abortReason, abort_reason_source: "client" },
   });
 }
 
-export function updateTurnTrace({
-  userId,
-  traceId,
-  sessionId,
-  metadata,
-  tags,
-}: UpdateTurnTraceParams): void {
-  const lf = getClient();
-
-  if (!lf || !traceId) {
-    return;
-  }
-
-  const id = userId ? scopedTraceId(userId, traceId) : traceId;
-  const mergedTags = tags ? traceTags.appendKnown(id, buildTraceTags(tags)) : undefined;
-
-  lf.trace({
-    id,
-    sessionId: userId && sessionId ? scopedSessionId(userId, sessionId) : sessionId,
-  }).update({ metadata, ...(mergedTags ? { tags: mergedTags } : {}) });
+export function updateTurnTrace({ userId, traceId, sessionId, metadata, tags }: UpdateTurnTraceParams): void {
+  if (!getConfig() || !traceId) return;
+  const id = langfuseTraceId(traceId, userId);
+  const mergedTags = tags ? traceTags.remember(id, buildTraceTags(tags)) : undefined;
+  enqueueObservation({
+    ...traceContext(userId, traceId, sessionId, undefined, mergedTags),
+    type: "span", name: "turn-telemetry", startMs: Date.now(), metadata,
+  });
 }
 
-const FLUSH_TIMEOUT_MS = 3000;
-
-/** Flush Langfuse events without blocking the caller or throwing on network errors. */
+/** Observability must not hold up a turn or surface exporter errors to students. */
 export async function flushSafely(): Promise<void> {
-  const lf = getClient();
-
-  if (!lf) {
-    return;
-  }
-
-  try {
-    await Promise.race([
-      lf.flushAsync(),
-      new Promise<void>((_, reject) => {
-        setTimeout(() => reject(new Error("langfuse flush timeout")), FLUSH_TIMEOUT_MS);
-      }),
-    ]);
-  } catch (error) {
-    const message = error instanceof Error ? error.message : "langfuse flush failed";
-    console.warn("[langfuse]", message);
-  }
+  const config = getConfig();
+  if (config) await flushObservations(config);
 }
 
 export function flushInBackground(): void {

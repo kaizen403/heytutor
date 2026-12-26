@@ -4,7 +4,7 @@ import { azureChatBody } from "../../lib/llm/llmProvider";
 import { serverChatBody } from "../../lib/llm/chatRequest";
 import { labProviderConfig } from "../../lib/llm/labProviderConfig";
 import { PlannerUsageTracker } from "../lecture-lab/diagramEval";
-import { endLlmGeneration, type TurnTrace } from "../../lib/obs/langfuse";
+import { endLlmGeneration, flushSafely } from "../../lib/obs/langfuse";
 import { selectProductionScene } from "../../features/tutor-session/lib/scene/productionSceneSelection";
 import type { TurnPlanV3 } from "@heytutor/scene-engine";
 import { buildSceneDocumentPlannerPrompt } from "../../../../packages/tutor-core/src/planners/scenePlannerV2Prompt";
@@ -212,20 +212,35 @@ async function verifyAccounting(): Promise<void> {
     assert.equal(withExperiments.gate.shouldAttemptLlmScene, false);
     assert.deepEqual(withExperiments, withoutExperiments, "transport experiments cannot reopen explicit no-figure admission");
 
-    const generationEnds: Array<Record<string, unknown>> = [];
-    let parentUpdates = 0;
-    // Only the SDK methods consumed by this boundary are implemented; no
-    // Langfuse client or background exporter is instantiated by this fixture.
-    const generation = { end(data: Record<string, unknown>) { generationEnds.push(data); }, update() {} } as unknown as NonNullable<TurnTrace["generation"]>;
-    const trace = { update() { parentUpdates++; } } as unknown as NonNullable<TurnTrace["trace"]>;
-    const turn = { traceId: "fixture", model: "gpt-6.1-sol", generation, trace };
-    for (const costMultiplier of [1, 2] as const) endLlmGeneration(turn, {
-      output: "{}", usageDetails: { input: 1000, output: 800, cachedInput: 200, total: 1800 }, costMultiplier, updateTrace: false });
-    const standardDetails = generationEnds[0]!.costDetails as Record<string, number>;
-    const priorityDetails = generationEnds[1]!.costDetails as Record<string, number>;
-    assert.equal(standardDetails.total, standardCost);
-    for (const key of Object.keys(standardDetails)) assert.equal(priorityDetails[key], standardDetails[key]! * 2);
-    assert.equal(parentUpdates, 0, "planner accounting cannot overwrite the parent teaching trace");
+    const details: Array<Record<string, string>> = [];
+    const originalFetch = globalThis.fetch;
+    const savedEnv = Object.fromEntries(
+      ["LANGFUSE_ENABLED", "LANGFUSE_HOST", "LANGFUSE_PUBLIC_KEY", "LANGFUSE_SECRET_KEY"].map(key => [key, process.env[key]]),
+    );
+    Object.assign(process.env, { LANGFUSE_ENABLED: "1", LANGFUSE_HOST: "https://otlp.invalid", LANGFUSE_PUBLIC_KEY: "test", LANGFUSE_SECRET_KEY: "test" });
+    globalThis.fetch = async (url, init) => {
+      assert.equal(new URL(String(url)).pathname, "/api/public/otel/v1/traces");
+      for (const span of JSON.parse(String(init?.body)).resourceSpans[0].scopeSpans[0].spans) {
+        details.push(Object.fromEntries(span.attributes.map(({ key, value }: { key: string; value: { stringValue: string } }) => [key, value.stringValue])));
+      }
+      return Response.json({});
+    };
+    try {
+      for (const costMultiplier of [1, 2] as const) endLlmGeneration({
+        traceId: "fixture", model: "gpt-6.1-sol",
+        observation: { traceId: "a".repeat(32), name: "planner", startMs: 1, traceAttributes: {} },
+      }, { output: "{}", usageDetails: { input: 1000, output: 800, cachedInput: 200, total: 1800 }, costMultiplier, updateTrace: false });
+      await flushSafely();
+      const [standardDetails, priorityDetails] = details.map(row => JSON.parse(row["langfuse.observation.cost_details"]!) as Record<string, number>);
+      assert.equal(standardDetails!.total, standardCost);
+      for (const key of Object.keys(standardDetails!)) assert.equal(priorityDetails![key], standardDetails![key]! * 2);
+      assert(details.every(row => row["langfuse.observation.metadata.llm_cost_usd"] === undefined), "planner only records its own usage");
+    } finally {
+      globalThis.fetch = originalFetch;
+      for (const [key, value] of Object.entries(savedEnv)) {
+        if (value === undefined) delete process.env[key]; else process.env[key] = value;
+      }
+    }
   } finally {
     for (const [key, value] of originalEnv) {
       if (value === undefined) delete process.env[key]; else process.env[key] = value;

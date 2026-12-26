@@ -129,6 +129,7 @@ export async function reservePeriodUsage(input: {
   kind: string;
   millicents: number;
   maxCalls: number;
+  keepForTeachingMillicents?: number;
   /** A server-owned receipt may grow without counting another logical call. */
   reservationId?: string;
   onDenied?: (reason: UsageReservationDenial) => void;
@@ -171,7 +172,13 @@ export async function reservePeriodUsage(input: {
     const balance = usesRazorpay()
       ? await loadRazorpayBalance(input.userId, tx)
       : balanceFromRow({ planId: isKnownPlanId(users[0]?.planId) ? users[0].planId : BILLING_PLANS.free, period, spentMillicents: row?.spentMillicents ?? 0, bonusMillicents: row?.bonusMillicents ?? 0 });
-    if (balance.remainingMillicents < input.millicents) {
+    // Optional planning must leave room for teaching. Check the allowance
+    // under the same user lock as the debit, including for parallel planners.
+    const keepForTeaching = input.keepForTeachingMillicents ?? 0;
+    const needsTeaching = keepForTeaching > 0 && await tx.paidUsageReservation.count({
+      where: { userId: input.userId, traceId: input.traceId, kind: "teaching" },
+    }) === 0;
+    if (balance.remainingMillicents < input.millicents + (needsTeaching ? keepForTeaching : 0)) {
       input.onDenied?.("insufficient_balance"); return null;
     }
 

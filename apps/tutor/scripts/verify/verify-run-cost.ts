@@ -203,6 +203,12 @@ try {
     assert(priced.bySession[0]!.llmUsd === azureBaseCost * multiplier, "the lesson chip must agree with the total");
     assert(priced.totals.inputTokens === 1_000 && priced.totals.outputTokens === 800 && priced.totals.cachedInputTokens === 200, "priority changes price, not token counts");
   }
+  const stringPriority = aggregateRunCost([{
+    name: "scene-planner-v2", type: "GENERATION", sessionId: "board-priority", model: "gpt-6.1-sol",
+    usageDetails: { input: 1_000, output: 800, cachedInput: 200 },
+    metadata: { planner_cost_multiplier: "2", service_tier: "priority", service_tier_requested: "priority" },
+  }]);
+  assert(stringPriority.totals.llmUsd === azureBaseCost * 2, "OTLP string metadata still applies the priority multiplier");
   const unknownPriority = aggregateRunCost([{
     name: "scene-planner-v2", model: "gpt-6.1-sol", metadata: { planner_cost_multiplier: 2, service_tier_requested: "priority" },
   }]);
