@@ -35,6 +35,32 @@ async function main() {
     const config = { host: "https://fake-observability.invalid", publicKey: "synthetic", secretKey: "synthetic" };
     await Promise.all([flushObservations(config), flushObservations(config)]);
     assert.equal(posts, 1);
+    const batches: string[][] = [];
+    const warnings: unknown[][] = [];
+    const originalWarn = console.warn;
+    console.warn = (...args: unknown[]) => { warnings.push(args); };
+    try {
+      globalThis.fetch = async (_url, init) => {
+        const spans = JSON.parse(String(init?.body)).resourceSpans[0].scopeSpans[0].spans;
+        batches.push(spans.map((span: { spanId: string }) => span.spanId));
+        if (batches.length === 1) throw new TypeError("network unavailable");
+        if (batches.length === 2) return new Response(null, { status: 503 });
+        return Response.json({});
+      };
+      enqueueObservation({ traceId, spanId: rootId, name: "retry-test", type: "span", startMs: 1, traceAttributes: {} });
+      await flushObservations(config);
+      const laterId = "c".repeat(16);
+      enqueueObservation({ traceId, spanId: laterId, name: "later", type: "span", startMs: 2, traceAttributes: {} });
+      for (let attempt = 0; attempt < 12 && batches.length < 3; attempt++) {
+        await new Promise(resolve => setTimeout(resolve, 350));
+      }
+      assert.deepEqual(batches, [[rootId], [rootId, laterId], [rootId, laterId]], "retry preserves order and span IDs");
+      await flushObservations(config);
+      assert.equal(batches.length, 3, "an accepted batch is removed once");
+      assert.equal(warnings.length, 2, "both transient failures were reported");
+    } finally {
+      console.warn = originalWarn;
+    }
     console.log("Langfuse OTLP wire format preserves text, hierarchy, timing and pricing");
   } finally { globalThis.fetch = originalFetch; }
 }

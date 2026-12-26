@@ -208,13 +208,18 @@ mock.module(path("lib/billing/ledger.ts"), {
       millicents,
       planId,
       keepForTeachingMillicents = 0,
+      onDenied,
     }: {
       millicents: number;
       planId: string;
       keepForTeachingMillicents?: number;
+      onDenied?: (reason: "insufficient_balance") => void;
     }) => {
       reservationPlanId = planId;
-      if (millicents <= 0 || millicents + keepForTeachingMillicents > remaining) return null;
+      if (millicents <= 0 || millicents + keepForTeachingMillicents > remaining) {
+        onDenied?.("insufficient_balance");
+        return null;
+      }
       const id = `reservation-${testNumber}-${reservationCounter++}`;
       reservations.set(id, millicents);
       spent += millicents;
@@ -705,7 +710,7 @@ const checks: [string, () => Promise<void>][] = [
       const { beginTurnForActor } = load(path("lib/billing/gate.ts")) as typeof import("../../lib/billing/gate");
       const endpoint = resolveLlmEndpoint();
       const minimum = paidUsage.minimumTeachingReservation(endpoint, resolveTeachingModel(process.env, { fastMode: true }));
-      const trace = arrange(minimum + 3);
+      const trace = arrange(minimum + 3 + grants.PAID_CALL_LIMITS.teaching);
 
       const planner = chatRequest(trace);
       planner.headers.set("x-planner", "1");
@@ -715,19 +720,24 @@ const checks: [string, () => Promise<void>][] = [
       assert.equal((await denied.json()).code, "retry_budget");
       assert.equal(providerCalls, 0);
 
-      let sent = false;
+      let sent = 0;
       globalThis.fetch = async (_url, options) => {
-        assert.equal(sent, false, "denied reservation never dispatches a full generation");
-        sent = true;
+        sent++;
         const body = JSON.parse(String(options?.body));
         assert.equal(body.max_tokens, COMPACT_TEACHING_MAX_TOKENS);
         assert.equal(body.thinking.type, "disabled");
         return completion({ prompt_tokens: 20, completion_tokens: 20 });
       };
-      const reply = await chat.POST(chatRequest(trace));
-      assert.equal(reply.status, 200, await reply.clone().text());
-      assert.match(await reply.text(), /Paid teaching output/);
-      assert(sent);
+      for (let call = 1; call <= grants.PAID_CALL_LIMITS.teaching; call++) {
+        const reply = await chat.POST(chatRequest(trace));
+        assert.equal(reply.status, 200, await reply.clone().text());
+        assert.match(await reply.text(), /Paid teaching output/);
+        await flushAccounting();
+        assert.equal(grants.getTurnGrant(actor.userId)?.paidCallCounts.get(`${trace}:teaching`), call);
+      }
+      const beyondLimit = await chat.POST(chatRequest(trace));
+      assert.equal(beyondLimit.status, 429);
+      assert.equal(sent, grants.PAID_CALL_LIMITS.teaching);
 
       const standardMinimum = paidUsage.minimumTeachingReservation(endpoint, resolveTeachingModel());
       arrange(Math.max(1, standardMinimum - 1));

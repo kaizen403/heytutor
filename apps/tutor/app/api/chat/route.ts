@@ -1195,15 +1195,16 @@ export async function POST(request: Request): Promise<Response> {
   const attemptCostFor = (model: string) =>
     maximumLlmCost(providerBody.messages, completionTokenCap(providerBody), [model]);
   const firstModel = teachingAttemptModel(route, 0, TEACHING_UPSTREAM_ATTEMPTS);
-  const reserve = () => reservePaidUsage({ actor, grant, kind: "teaching", traceId, usd: attemptCostFor(firstModel) });
-  let reserved = await reserve();
-  if (!isCodeLessonTurn && !teachingHedge && reserved instanceof Response && reserved.status === 402 &&
-      !requestSignal.aborted && (await reserved.clone().json().catch(() => null))?.code === "retry_budget") {
-    compact = true;
-    providerBody = JSON.parse(bodyFor(route.model)) as Record<string, unknown>;
-    reserved = await reserve();
-    teachingMetadata.teaching_compact_budget = true;
-  }
+  const reserved = await reservePaidUsage({
+    actor, grant, kind: "teaching", traceId, usd: attemptCostFor(firstModel),
+    onInsufficientBudget: () => {
+      if (isCodeLessonTurn || teachingHedge || requestSignal.aborted) return undefined;
+      compact = true;
+      providerBody = JSON.parse(bodyFor(route.model)) as Record<string, unknown>;
+      teachingMetadata.teaching_compact_budget = true;
+      return attemptCostFor(firstModel);
+    },
+  });
   if (reserved instanceof Response) {
     endLlmGeneration(turnTrace, {
       output: PUBLIC_CHAT_ERROR, metadata: { ...teachingMetadata, error: true, reason: "initial_reservation_denied", status: reserved.status },

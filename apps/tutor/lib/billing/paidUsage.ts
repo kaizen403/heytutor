@@ -27,6 +27,8 @@ export async function reservePaidUsage(input: {
   traceId?: string;
   usd: number;
   keepForTeachingMillicents?: number;
+  /** Return a lower opening cost if this logical call can use a smaller request. */
+  onInsufficientBudget?: () => number | undefined;
 }): Promise<PaidUsageReservation | Response> {
   const grant = input.grant ?? getTurnGrant(input.actor.userId);
   const acquired = grant ? acquirePaidCall(grant, input.kind, input.traceId) : { release: () => {} };
@@ -50,14 +52,25 @@ export async function reservePaidUsage(input: {
     syncGrantUsdRemaining(input.actor.userId, balance.remainingMillicents);
     return billingResponse(balance.remainingMillicents > 0 ? "retry_budget" : "out_of_credits", balance.remainingPct);
   };
-  const millicents = Math.max(1, Math.ceil(input.usd * 1000));
-  if (!Number.isSafeInteger(millicents)) { acquired.release(); return unavailable(); }
-  if (millicents > 100_000) {
-    acquired.release();
-    try { return await budgetDenial(); } catch { return unavailable(); }
-  }
+  let millicents = Math.max(1, Math.ceil(input.usd * 1000));
+  let reduced = false;
+  const tryReducedBudget = () => {
+    if (reduced) return false;
+    const usd = input.onInsufficientBudget?.();
+    if (usd === undefined) return false;
+    const smaller = Math.max(1, Math.ceil(usd * 1000));
+    if (!Number.isSafeInteger(smaller) || smaller >= millicents || smaller > 100_000) return false;
+    reduced = true;
+    millicents = smaller;
+    return true;
+  };
   let receipt: Awaited<ReturnType<typeof reservePeriodUsage>> = null;
   try {
+    if (!Number.isSafeInteger(millicents)) { acquired.release(); return unavailable(); }
+    if (millicents > 100_000 && !tryReducedBudget()) {
+      acquired.release();
+      return await budgetDenial();
+    }
     // Ancillary work (notes and suggestions) can start without a lesson grant.
     // Its allowance still comes from the authenticated account's server state.
     let planId = grant?.planId;
@@ -67,13 +80,20 @@ export async function reservePaidUsage(input: {
       planId = isKnownPlanId(user.planId) ? user.planId : BILLING_PLANS.free;
     }
     let denial: UsageReservationDenial | undefined;
-    if (!bypass) receipt = await reservePeriodUsage({
-      userId: input.actor.userId, planId: planId ?? BILLING_PLANS.free,
-      traceId: reservationTraceId,
-      kind: input.kind, millicents, maxCalls: PAID_CALL_LIMITS[input.kind],
-      keepForTeachingMillicents: input.keepForTeachingMillicents,
-      onDenied: reason => { denial = reason; },
-    });
+    if (!bypass) {
+      const reserve = () => reservePeriodUsage({
+        userId: input.actor.userId, planId: planId ?? BILLING_PLANS.free,
+        traceId: reservationTraceId,
+        kind: input.kind, millicents, maxCalls: PAID_CALL_LIMITS[input.kind],
+        keepForTeachingMillicents: input.keepForTeachingMillicents,
+        onDenied: reason => { denial = reason; },
+      });
+      receipt = await reserve();
+      if (!receipt && denial === "insufficient_balance" && tryReducedBudget()) {
+        denial = undefined;
+        receipt = await reserve();
+      }
+    }
     if (!bypass && !receipt) {
       acquired.release();
       if (denial === "concurrent_limit" || denial === "call_limit") return billingResponse(denial === "call_limit" ? "rate_limited" : "concurrent_limit", null);

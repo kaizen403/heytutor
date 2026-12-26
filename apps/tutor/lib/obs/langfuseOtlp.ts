@@ -64,21 +64,34 @@ const MAX_PENDING_SPANS = 1_000;
 const EXPORT_BATCH_SIZE = 24;
 const pending: Array<ReturnType<typeof serializeSpan>> = [];
 let flushing: Promise<void> | undefined;
+let retryTimer: ReturnType<typeof setTimeout> | undefined;
+let retryDelayMs = 1_000;
+
+type ExportConfig = { host: string; publicKey: string; secretKey: string };
+
+function retryLater(config: ExportConfig): void {
+  retryTimer = setTimeout(() => {
+    retryTimer = undefined;
+    void flushObservations(config);
+  }, retryDelayMs);
+  retryTimer.unref();
+  retryDelayMs = Math.min(retryDelayMs * 2, 30_000);
+}
 
 export function enqueueObservation(observation: Observation): void {
   if (!Number.isFinite(observation.startMs) || (observation.endMs !== undefined && !Number.isFinite(observation.endMs))) return;
   if (pending.length < MAX_PENDING_SPANS) pending.push(serializeSpan(observation));
 }
 
-export async function flushObservations(config: { host: string; publicKey: string; secretKey: string }): Promise<void> {
+export async function flushObservations(config: ExportConfig): Promise<void> {
   if (flushing) return flushing;
-  if (pending.length === 0) return;
+  if (pending.length === 0 || retryTimer) return;
 
   const authorization = "Basic " + Buffer.from(`${config.publicKey}:${config.secretKey}`).toString("base64");
   flushing = (async () => {
     const signal = AbortSignal.timeout(3_000);
     while (pending.length > 0 && !signal.aborted) {
-      const spans = pending.splice(0, EXPORT_BATCH_SIZE);
+      const spans = pending.slice(0, EXPORT_BATCH_SIZE);
       const body = { resourceSpans: [{ scopeSpans: [{ scope: { name: "accelute-tutor" }, spans }] }] };
       try {
         const response = await fetch(`${config.host.replace(/\/$/, "")}/api/public/otel/v1/traces`, {
@@ -88,17 +101,23 @@ export async function flushObservations(config: { host: string; publicKey: strin
           signal,
         });
         if (!response.ok) {
-          await response.body?.cancel();
+          await response.body?.cancel().catch(() => undefined);
           console.warn("[langfuse] OTLP export failed", response.status);
-          break;
+          if (response.status === 408 || response.status === 429 || response.status >= 500) break;
+        } else {
+          const result = await response.json().catch(() => null) as { partialSuccess?: { rejectedSpans?: number | string } } | null;
+          if (Number(result?.partialSuccess?.rejectedSpans) > 0) console.warn("[langfuse] OTLP rejected spans");
         }
-        const result = await response.json().catch(() => null) as { partialSuccess?: { rejectedSpans?: number | string } } | null;
-        if (Number(result?.partialSuccess?.rejectedSpans) > 0) console.warn("[langfuse] OTLP rejected spans");
+        // Accepted spans (including partial success) and permanent failures
+        // cannot be replayed as a batch. Retry only unacknowledged work.
+        pending.splice(0, spans.length);
+        retryDelayMs = 1_000;
       } catch {
         console.warn("[langfuse] OTLP export failed");
         break;
       }
     }
+    if (pending.length > 0) retryLater(config);
   })().finally(() => { flushing = undefined; });
   return flushing;
 }
