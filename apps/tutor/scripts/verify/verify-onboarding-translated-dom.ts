@@ -25,7 +25,16 @@ Object.defineProperties(globalThis, {
 });
 mock.module("next/navigation", { namedExports: { useRouter: () => ({ replace() {}, refresh() {} }) } });
 mock.module(resolve(rootPath, "../../packages/tutor-core/src/index.ts"), {
-  namedExports: { DEFAULT_ACCENT: "india", DEFAULT_AUDIO_LANGUAGE: "en", DEFAULT_FAMILIARITY: "normal" },
+  namedExports: {
+    DEFAULT_ACCENT: "india",
+    DEFAULT_AUDIO_LANGUAGE: "en",
+    DEFAULT_FAMILIARITY: "normal",
+    ENGLISH_ACCENT_OPTIONS: [
+      { accent: "india", label: "EN IN" },
+      { accent: "uk", label: "EN UK" },
+      { accent: "us", label: "EN US" },
+    ],
+  },
 });
 const { createRoot } = load("react-dom/client") as typeof import("react-dom/client");
 const { OnboardingScreen } = load(resolve(rootPath, "features/account/OnboardingScreen.tsx")) as typeof import("../../features/account/OnboardingScreen");
@@ -79,14 +88,14 @@ async function main(): Promise<void> {
   assert.equal(physics.querySelector("svg"), null);
   assert.match(physics.textContent ?? "", /译 Physics/);
 
-  const india = button("India");
-  const uk = button("UK");
+  const india = button("EN IN");
+  const uk = button("EN UK");
   translateText(india);
   translateText(uk);
   await click(uk);
   assert.equal(uk.getAttribute("aria-pressed"), "true", "a translated voice can be selected");
   assert.equal(india.getAttribute("aria-pressed"), "false", "the previous translated voice can be deselected");
-  assert.match(uk.textContent ?? "", /译 UK/);
+  assert.match(uk.textContent ?? "", /译 EN UK/);
 
   const normal = button("Normal");
   const fresh = button("New");

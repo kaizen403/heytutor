@@ -12,6 +12,7 @@ import {
   DEFAULT_AUDIO_LANGUAGE,
   DEFAULT_FAMILIARITY,
   DEFAULT_VOICE_KEY,
+  ENGLISH_ACCENT_OPTIONS,
   isSubjectFamiliarity,
   isTutorAccent,
   isTutorAudioLanguage,
@@ -42,6 +43,10 @@ assert(
 assert(toVoiceKey("english", "india") === "en-IN", "english/india should be en-IN");
 assert(toVoiceKey("english", "uk") === "en-GB", "english/uk should be en-GB");
 assert(toVoiceKey("english", "us") === "en-US", "english/us should be en-US");
+assert(
+  ENGLISH_ACCENT_OPTIONS.map((option) => option.label).join(",") === "EN IN,EN UK,EN US",
+  "English accent labels must name the language, not the country",
+);
 // Hinglish ships one voice, so the accent choice must not fork it.
 for (const accent of ["india", "uk", "us"] as const) {
   assert(toVoiceKey("hinglish", accent) === "hi-IN", `hinglish/${accent} should stay hi-IN`);
@@ -169,11 +174,9 @@ assert(
   "the lesson bar offers Indian languages only when the server holds a Sarvam key",
 );
 assert(
-  lessonBarPickers.includes('accent: "india"') &&
-    lessonBarPickers.includes('accent: "uk"') &&
-    lessonBarPickers.includes('accent: "us"') &&
+  lessonBarPickers.includes("ENGLISH_ACCENT_OPTIONS") &&
     lessonBarPickers.includes("LessonSpeedPicker"),
-  "the lesson bar must offer the India/UK/US language picker and playback speed",
+  "the lesson bar must offer the EN IN/EN UK/EN US language picker and playback speed",
 );
 assert(
   inputBar.includes("LessonLanguagePicker") && inputBar.includes("LessonSpeedPicker"),

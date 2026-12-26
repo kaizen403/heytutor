@@ -31,7 +31,7 @@ for (const isPaused of [false, true]) {
   assert.match(input, />Ask Doubt<\/button>/, "The mobile live doubt button keeps its visible label");
   assert.match(input, /aria-label="Ask Doubt"[^>]*class="[^"]*min-h-11/, "The doubt button has a 44px touch target");
   assert.match(input, /aria-label="Board settings"[^>]*class="[^"]*h-11 w-11/, "Board settings remains touch-sized");
-  assert.match(input, /aria-label="Select language: India"[^>]*class="[^"]*h-11 min-h-11/, "Language stays on the bar and remains touch-sized");
+  assert.match(input, /aria-label="Select language: EN IN"[^>]*class="[^"]*h-11 min-h-11/, "Language stays on the bar and remains touch-sized");
   assert.match(input, /aria-label="Select playback speed: 1.25x"[^>]*class="[^"]*h-11 min-h-11/, "Playback speed stays on the bar and remains touch-sized");
   assert.match(input, /flex-wrap items-center justify-between/, "Mobile controls can wrap instead of clipping");
 }
@@ -53,7 +53,7 @@ const idleInput = renderToStaticMarkup(createElement(InputBar, {
 assert.match(idleInput, />Ask Doubt<\/button>/);
 assert.match(idleInput, />Next question<\/button>/);
 assert.match(idleInput, /aria-label="Select Familiarity: Normal"[^>]*class="[^"]*h-11 min-h-11/, "Familiarity remains touch-sized");
-assert.match(idleInput, /aria-label="Select language: India"/, "Idle follow-up bar keeps language outside settings");
+assert.match(idleInput, /aria-label="Select language: EN IN"/, "Idle follow-up bar keeps language outside settings");
 assert.match(idleInput, /aria-label="Select playback speed: 1.25x"/, "Idle follow-up bar keeps playback speed outside settings");
 
 const target: MarkTarget = {

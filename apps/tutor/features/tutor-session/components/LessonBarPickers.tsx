@@ -13,6 +13,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import {
+  ENGLISH_ACCENT_OPTIONS,
   INDIAN_LANGUAGE_OPTIONS,
   type TutorAccent,
   type TutorAudioLanguage,
@@ -29,11 +30,7 @@ const MENU_EDGE_PX = 8;
 const MENU_WIDTH_PX = 216;
 const MENU_MAX_HEIGHT_PX = 288;
 
-const ENGLISH_ACCENTS: ReadonlyArray<{ accent: TutorAccent; label: string }> = [
-  { accent: "india", label: "India" },
-  { accent: "uk", label: "UK" },
-  { accent: "us", label: "US" },
-];
+const ENGLISH_ACCENTS = ENGLISH_ACCENT_OPTIONS;
 
 export interface LessonVoiceChoice {
   audioLanguage: TutorAudioLanguage;
@@ -46,9 +43,9 @@ function languageLabel(
   hinglishAvailable: boolean,
 ): string {
   if (audioLanguage === "english" || !hinglishAvailable) {
-    return ENGLISH_ACCENTS.find((entry) => entry.accent === accent)?.label ?? "India";
+    return ENGLISH_ACCENTS.find((entry) => entry.accent === accent)?.label ?? "EN IN";
   }
-  return INDIAN_LANGUAGE_OPTIONS.find((entry) => entry.language === audioLanguage)?.label ?? "India";
+  return INDIAN_LANGUAGE_OPTIONS.find((entry) => entry.language === audioLanguage)?.label ?? "EN IN";
 }
 
 function speedChoices(): number[] {
