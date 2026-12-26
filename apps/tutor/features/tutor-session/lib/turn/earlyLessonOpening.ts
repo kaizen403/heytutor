@@ -1,8 +1,11 @@
 import type { TutorSegment } from "@heytutor/drawing";
 import { REGIONAL_NARRATION, regionalNarration, type NarrationLanguage } from "@heytutor/tutor-core";
 
-/** Fresh lessons can speak a fixed, command-free line while planning runs. */
-export const EARLY_LESSON_OPENING_ENABLED = (process.env.NEXT_PUBLIC_EARLY_LESSON_OPENING ?? "1") === "1";
+/**
+ * Opt-in only. On by default it spoke one line about a second after Start, then
+ * left the student in silence for the whole plan (up to a minute or more).
+ */
+export const EARLY_LESSON_OPENING_ENABLED = process.env.NEXT_PUBLIC_EARLY_LESSON_OPENING === "1";
 
 export interface EarlyLessonOpeningAdmission {
   enabled?: boolean;
