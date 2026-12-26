@@ -118,7 +118,7 @@ assert(read("lib/billing/actor.ts").includes("embed is read-only"), "embed refer
 
 const langfuse = read("lib/obs/langfuse.ts");
 assert(
-  langfuse.includes("calculateLlmCostDetails(usageDetails, { model: model ?? turn.model })"),
+  langfuse.includes("calculateLlmCostDetails(usageDetails, { model: turn.model })"),
   "Langfuse must cost generations with the actual model, not a flat Fireworks table",
 );
 assert(

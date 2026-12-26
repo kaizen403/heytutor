@@ -26,6 +26,9 @@ import {
 } from "./grant";
 import { cacheUsageOnUser, loadPeriodBalance, type PeriodBalance } from "./ledger";
 import { isSpendActor, requireSpendActor, type SpendActor } from "./actor";
+import { minimumTeachingReservation } from "./paidUsage";
+import { resolveLlmEndpoint } from "../llm/llmProvider";
+import { resolveTeachingModel } from "../llm/teachingTransport";
 import { beginTurnAccess, paidCallAccess } from "./usageGate";
 import { usesRazorpay } from "./razorpayConfig";
 import { loadRazorpayAccess } from "./razorpayPurchases";
@@ -204,6 +207,12 @@ async function beginTurnLocked(
       nextResetAt: balance.nextResetAt,
       diagramStrategy: "current",
     };
+  }
+
+  const llm = resolveLlmEndpoint();
+  const isNewLesson = !existing?.allowedTraceIds.has(input.traceId);
+  if (isNewLesson && llm.apiKey && balance.remainingMillicents < minimumTeachingReservation(llm, resolveTeachingModel())) {
+    return billingResponse("retry_budget", remainingPct);
   }
 
   if (questionsRemainingThisHour(actor.userId) <= 0) {

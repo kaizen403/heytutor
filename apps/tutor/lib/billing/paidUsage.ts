@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { calculateLlmCostDetails, resolveLlmRateLane, type UsageCounts } from "../obs/usageCost";
-import { RELAY_HIDDEN_PROMPT_TOKENS } from "../llm/llmProvider";
+import { completionTokenCap, providerChatBody, RELAY_HIDDEN_PROMPT_TOKENS, type LlmEndpoint } from "../llm/llmProvider";
+import { COMPACT_TEACHING_MAX_TOKENS } from "../llm/teachingTransport";
 import { billingResponse } from "./errors";
 import type { SpendActor } from "./actor";
 import { acquirePaidCall, getTurnGrant, syncGrantUsdRemaining, type PaidCallKind, type TurnGrant, PAID_CALL_LIMITS } from "./grant";
@@ -25,6 +26,7 @@ export async function reservePaidUsage(input: {
   kind: PaidCallKind;
   traceId?: string;
   usd: number;
+  keepForTeachingMillicents?: number;
 }): Promise<PaidUsageReservation | Response> {
   const grant = input.grant ?? getTurnGrant(input.actor.userId);
   const acquired = grant ? acquirePaidCall(grant, input.kind, input.traceId) : { release: () => {} };
@@ -69,6 +71,7 @@ export async function reservePaidUsage(input: {
       userId: input.actor.userId, planId: planId ?? BILLING_PLANS.free,
       traceId: reservationTraceId,
       kind: input.kind, millicents, maxCalls: PAID_CALL_LIMITS[input.kind],
+      keepForTeachingMillicents: input.keepForTeachingMillicents,
       onDenied: reason => { denial = reason; },
     });
     if (!bypass && !receipt) {
@@ -107,6 +110,7 @@ export async function reservePaidUsage(input: {
         traceId: reservationTraceId, kind: input.kind,
         reservationId: receipt.id, millicents: total - reservedMillicents,
         maxCalls: PAID_CALL_LIMITS[input.kind],
+        keepForTeachingMillicents: input.keepForTeachingMillicents,
         onDenied: reason => { denial = reason; },
       });
       if (!extended) return denial === "insufficient_balance" || denial === "request_limit" ? await budgetDenial() : unavailable();
@@ -146,6 +150,12 @@ export function maximumLlmCost(messages: unknown, maxTokens: number, models: rea
     input: input + (resolveLlmRateLane(model) === "openai-compat" ? RELAY_HIDDEN_PROMPT_TOKENS : 0),
     output: maxTokens,
   }, { model }).total ?? 0)) * attempts;
+}
+
+/** Lower bound for a compact lesson. The final reservation prices the actual prompt. */
+export function minimumTeachingReservation(llm: LlmEndpoint, model: string): number {
+  const body = providerChatBody({ thinking: { type: "disabled" }, max_tokens: COMPACT_TEACHING_MAX_TOKENS }, llm);
+  return Math.max(1, Math.ceil(maximumLlmCost([], completionTokenCap(body), [model]) * 1000));
 }
 
 export function actualLlmCost(usage: UsageCounts | undefined, model: string): number | undefined {

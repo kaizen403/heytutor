@@ -70,6 +70,7 @@ export const STARTUP_PRIORITY_EVENTS = [
   "scene-speculative-abort",
   "tts-first-byte",
   "first-audible",
+  "first-teaching-audible",
 ] as const;
 
 const STARTUP_PRIORITY_SET = new Set<string>(STARTUP_PRIORITY_EVENTS);
@@ -617,22 +618,26 @@ export function recordFirstAudible(
     leadMs: number;
     /** Output muted (Watch Live off): still the moment the voice started, flagged. */
     muted?: boolean;
+    teaching?: boolean;
   },
 ): void {
   try {
     if (typeof tel?.markOnce !== "function" || typeof tel.durationMs !== "function") return;
     const leadMs = Number.isFinite(info.leadMs) ? Math.max(0, Math.round(info.leadMs)) : 0;
     const sinceAskMs = tel.durationMs() + leadMs;
-    if (!tel.markOnce("first-audible", {
+    const timing = {
       since_ask_ms: sinceAskMs,
       segment_index: info.segmentIndex,
       transport: info.transport,
       signal: info.signal,
       scheduled_lead_ms: leadMs,
       muted: info.muted === true,
-    })) return;
-    tel.meta({ first_audible_since_ask_ms: sinceAskMs });
-    void tel.checkpoint("first-audible");
+    };
+    const firstAudible = tel.markOnce("first-audible", timing);
+    const firstTeaching = info.teaching === true && tel.markOnce("first-teaching-audible", timing);
+    if (firstAudible) tel.meta({ first_audible_since_ask_ms: sinceAskMs });
+    if (firstTeaching) tel.meta({ first_teaching_audible_since_ask_ms: sinceAskMs });
+    if (firstAudible || firstTeaching) void tel.checkpoint(firstAudible ? "first-audible" : "first-teaching-audible");
   } catch {
     // Telemetry never throws into the turn.
   }

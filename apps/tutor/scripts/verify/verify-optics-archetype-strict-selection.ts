@@ -5,7 +5,7 @@
  * (planner_optics_on_archetype_stem). It may then draw that archetype as
  * `optics_archetype`, only when it is exact, its u, f and kind are read from
  * the question, the question names one element, and the save check agrees.
- * Off by default: only OPTICS_ARCHETYPE_IN_STRICT=on turns it on, and with it
+ * On by default: the owning optics figure still needs to pass the narrow admission rule, and with it
  * off strict selects exactly as main did. A planner cannot pass the
  * archetype rule by writing `source.archetype`.
  */
@@ -67,8 +67,8 @@ assert.equal(strictAdmitsOwningOpticsArchetype(current), false, "the current lan
   const saved = process.env.OPTICS_ARCHETYPE_IN_STRICT;
   try {
     delete process.env.OPTICS_ARCHETYPE_IN_STRICT;
-    assert.equal(resolveOpticsArchetypeInStrict(), false, "unset is off");
-    assert.equal(resolveOpticsArchetypeInStrict(undefined), false, "an undefined value with the variable unset is off");
+    assert.equal(resolveOpticsArchetypeInStrict(), true, "unset enables the verified fallback");
+    assert.equal(resolveOpticsArchetypeInStrict(undefined), true, "undefined uses the verified fallback default");
     process.env.OPTICS_ARCHETYPE_IN_STRICT = "on";
     assert.equal(resolveOpticsArchetypeInStrict(), true, "the variable set to on reads on");
   } finally {

@@ -23,7 +23,7 @@ const freshLesson = {
 };
 
 const openingModuleUrl = new URL("../../features/tutor-session/lib/turn/earlyLessonOpening.ts", import.meta.url).href;
-for (const [flag, expected] of [[undefined, false], ["0", false], ["true", false], ["1", true]] as const) {
+for (const [flag, expected] of [[undefined, true], ["0", false], ["true", false], ["1", true]] as const) {
   const childEnv = { ...process.env };
   if (flag === undefined) delete childEnv.NEXT_PUBLIC_EARLY_LESSON_OPENING;
   else childEnv.NEXT_PUBLIC_EARLY_LESSON_OPENING = flag;
@@ -36,7 +36,7 @@ for (const [flag, expected] of [[undefined, false], ["0", false], ["true", false
     }));
   `], { cwd: fileURLToPath(new URL("../../", import.meta.url)), env: childEnv, encoding: "utf8" });
   assert.deepEqual(JSON.parse(childResult), { enabled: expected, admitted: expected },
-    `only literal 1 enables the feature; flag ${flag ?? "absent"} must remain intentional`);
+    `early opening activation for flag ${flag ?? "absent"} must remain intentional`);
 }
 
 assert.equal(shouldStartEarlyLessonOpening({ ...freshLesson, enabled: false }), false,
@@ -212,4 +212,4 @@ for (const mode of ["early-stop", "early-doubt", "early-pause"]) {
     `publication's early opening gate must execute the actual-hook ${mode} boundary`);
 }
 
-console.log("verify-early-lesson-opening: default-off policy, command-free opening and opening-only Stop classification verified");
+console.log("verify-early-lesson-opening: default-on policy, command-free opening and opening-only Stop classification verified");

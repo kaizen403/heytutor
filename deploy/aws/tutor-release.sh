@@ -42,7 +42,7 @@ tutor_build_release() {
   # that deletes a page would fail this and every later build. Nothing reads
   # types/ at runtime.
   rm -rf "$tutor/.next/types" "$tutor/.next-a/types" "$tutor/.next-b/types"
-  ( cd "$tutor" && NEXT_DIST_DIR="$release" pnpm exec next build )
+  ( cd "$tutor" && NODE_OPTIONS="${NODE_OPTIONS:---max-old-space-size=4096}" NEXT_DIST_DIR="$release" pnpm exec next build )
   if [ ! -s "$tutor/$release/BUILD_ID" ]; then
     echo "The tutor build left no BUILD_ID in $release; the live build is unchanged." >&2
     return 1

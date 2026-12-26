@@ -839,7 +839,7 @@ export async function runLecture(
           (source === "native_source" && options.scientificStyle != null && !chemistryRefusesPlannerFigure(classifiedSubject, source))),
         // The lab selects in its own process and never calls begin-turn, so it reads the
         // server's switch from the lab's env with the server's resolver: off unless the
-        // lab runs with OPTICS_ARCHETYPE_IN_STRICT=on (match the dev server's env).
+        // lab uses the same optics fallback setting as the dev server.
         admitOwningOpticsArchetype: strictAdmitsOwningOpticsArchetype({ ...planning.gate.diagramStrategy, opticsArchetypeInStrict: resolveOpticsArchetypeInStrict() }),
       },
     };

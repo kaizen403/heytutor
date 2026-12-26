@@ -68,9 +68,9 @@ export function resolveSolverDisagreementStops(raw = process.env.SOLVER_DISAGREE
   return (raw ?? "").trim().toLowerCase() === "on";
 }
 
-/** Switch for strict drawing the owning optics archetype: only `OPTICS_ARCHETYPE_IN_STRICT=on` turns it on; default off. */
+/** Allow the source-owning optics fallback after its strict admission checks. */
 export function resolveOpticsArchetypeInStrict(raw = process.env.OPTICS_ARCHETYPE_IN_STRICT): boolean {
-  return (raw ?? "").trim().toLowerCase() === "on";
+  return (raw ?? "on").trim().toLowerCase() === "on";
 }
 
 /**

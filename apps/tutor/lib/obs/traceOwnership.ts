@@ -8,6 +8,11 @@ export function scopedTraceId(userId: string, traceId: string): string {
   return createHash("sha256").update(`heytutor:trace:v1\0${userId}\0${traceId}`).digest("hex");
 }
 
+/** OTLP trace identifiers are 16 bytes. Keep the 32-byte legacy ID readable. */
+export function langfuseTraceId(traceId: string, userId?: string): string {
+  return (userId ? scopedTraceId(userId, traceId) : createHash("sha256").update(traceId).digest("hex")).slice(0, 32);
+}
+
 export function scopedSessionId(userId: string, sessionId: string): string {
   return createHash("sha256").update(`heytutor:session:v1\0${userId}\0${sessionId}`).digest("hex");
 }

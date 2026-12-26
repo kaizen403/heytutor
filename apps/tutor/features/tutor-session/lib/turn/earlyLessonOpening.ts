@@ -1,8 +1,8 @@
 import type { TutorSegment } from "@heytutor/drawing";
 import { REGIONAL_NARRATION, regionalNarration, type NarrationLanguage } from "@heytutor/tutor-core";
 
-/** Opt-in only: ordinary lesson ordering is unchanged without the exact flag. */
-export const EARLY_LESSON_OPENING_ENABLED = process.env.NEXT_PUBLIC_EARLY_LESSON_OPENING === "1";
+/** Fresh lessons can speak a fixed, command-free line while planning runs. */
+export const EARLY_LESSON_OPENING_ENABLED = (process.env.NEXT_PUBLIC_EARLY_LESSON_OPENING ?? "1") === "1";
 
 export interface EarlyLessonOpeningAdmission {
   enabled?: boolean;

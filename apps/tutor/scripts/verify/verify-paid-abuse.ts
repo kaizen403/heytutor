@@ -207,12 +207,14 @@ mock.module(path("lib/billing/ledger.ts"), {
     reservePeriodUsage: async ({
       millicents,
       planId,
+      keepForTeachingMillicents = 0,
     }: {
       millicents: number;
       planId: string;
+      keepForTeachingMillicents?: number;
     }) => {
       reservationPlanId = planId;
-      if (millicents <= 0 || millicents > remaining) return null;
+      if (millicents <= 0 || millicents + keepForTeachingMillicents > remaining) return null;
       const id = `reservation-${testNumber}-${reservationCounter++}`;
       reservations.set(id, millicents);
       spent += millicents;
@@ -695,6 +697,45 @@ const checks: [string, () => Promise<void>][] = [
       },
     ],
   ),
+  [
+    "low credit can fund a compact teaching request after a full reservation is denied",
+    async () => {
+      const { resolveLlmEndpoint } = load(path("lib/llm/llmProvider.ts")) as typeof import("../../lib/llm/llmProvider");
+      const { resolveTeachingModel, COMPACT_TEACHING_MAX_TOKENS } = load(path("lib/llm/teachingTransport.ts")) as typeof import("../../lib/llm/teachingTransport");
+      const { beginTurnForActor } = load(path("lib/billing/gate.ts")) as typeof import("../../lib/billing/gate");
+      const endpoint = resolveLlmEndpoint();
+      const minimum = paidUsage.minimumTeachingReservation(endpoint, resolveTeachingModel(process.env, { fastMode: true }));
+      const trace = arrange(minimum + 3);
+
+      const planner = chatRequest(trace);
+      planner.headers.set("x-planner", "1");
+      planner.headers.set("x-turn-planner-version", "3");
+      const denied = await chat.POST(planner);
+      assert.equal(denied.status, 402);
+      assert.equal((await denied.json()).code, "retry_budget");
+      assert.equal(providerCalls, 0);
+
+      let sent = false;
+      globalThis.fetch = async (_url, options) => {
+        assert.equal(sent, false, "denied reservation never dispatches a full generation");
+        sent = true;
+        const body = JSON.parse(String(options?.body));
+        assert.equal(body.max_tokens, COMPACT_TEACHING_MAX_TOKENS);
+        assert.equal(body.thinking.type, "disabled");
+        return completion({ prompt_tokens: 20, completion_tokens: 20 });
+      };
+      const reply = await chat.POST(chatRequest(trace));
+      assert.equal(reply.status, 200, await reply.clone().text());
+      assert.match(await reply.text(), /Paid teaching output/);
+      assert(sent);
+
+      const standardMinimum = paidUsage.minimumTeachingReservation(endpoint, resolveTeachingModel());
+      arrange(Math.max(1, standardMinimum - 1));
+      const admitted = await beginTurnForActor(actor, { kind: "lesson", traceId: "new-unfundable-lesson" });
+      assert(admitted instanceof Response && admitted.status === 402);
+      assert.equal((await admitted.json()).code, "retry_budget");
+    },
+  ],
   [
     "an ordinary planner, repair, and teaching sequence still completes with free-plan credit",
     async () => {
