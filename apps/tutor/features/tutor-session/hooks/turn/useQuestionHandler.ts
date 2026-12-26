@@ -1821,6 +1821,7 @@ export function useQuestionHandler(
           policy: {
             preferPlanner: diagramStrategyDecision.strategy === "strict",
             admitOwningOpticsArchetype: strictAdmitsOwningOpticsArchetype(diagramStrategyDecision),
+            admitVerifiedEngineFallback: diagramStrategyDecision.strategy === "strict",
             // The strategy reads only an accepted plan's subject; a chemistry
             // consensus from rejected plans still refuses planner figures.
             allowedFigureSources: FIGURE_SOURCES.filter((source) => (diagramStrategyAllowsFigureSource(diagramStrategyDecision, source) &&

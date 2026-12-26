@@ -391,6 +391,7 @@ export function selectVerifiedRepresentationExplained(
         validationReport: lastResort.validationReport,
         figureSource: "last_resort",
         reason: lastResort.reason,
+        family: lastResort.family,
       });
     }
     return explained(recordMisses(buildTextOnlySelected(input.question)));

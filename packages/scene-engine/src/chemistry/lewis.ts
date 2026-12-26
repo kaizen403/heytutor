@@ -24,6 +24,8 @@ import { complexTokens, formulaTokens, parseFormula, type ParsedFormula } from "
 import { stemChargesRead } from "./speciesChargeGuard";
 import { ChemScene, chemStem, type ChemPlanQuantity, type Vec2 } from "./sceneKit";
 import {
+  bondingComparisonAsked,
+  buildBondingComparisonScene,
   buildBondTopologyScene,
   buildHydrogenBondScene,
   buildIonicTransferScene,
@@ -1068,6 +1070,10 @@ export function buildLewisScene(question: string, quantities: ChemPlanQuantity[]
   if (ionicTransferAsked(stem)) {
     const ionic = buildIonicTransferScene(question);
     if (ionic) return ionic;
+  }
+  if (bondingComparisonAsked(stem)) {
+    const comparison = buildBondingComparisonScene(question);
+    if (comparison) return comparison;
   }
   if (overlapAsked(stem)) {
     const facts = overlapFacts(question);

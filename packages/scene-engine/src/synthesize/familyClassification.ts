@@ -102,6 +102,11 @@ export function isHangingWiresLoadStem(stem: string): boolean {
   return /(?:upper wire|breaking stress)/i.test(stem) && /(?:lower wire|\bpan\b)/i.test(stem);
 }
 
+/** A unit impulse or Dirac delta is a spike on the time axis, not a collision. */
+export function isUnitImpulseStem(stem: string): boolean {
+  return /(?:unit\s+impulse|dirac(?:\s+delta)?|delta\s+function)/i.test(stem);
+}
+
 export function isRiverBoatStem(stem: string): boolean {
   if (/(?:rain falls|umbrella)/i.test(stem)) return false;
   const boat = /(?:\bboat\b|still water)/i.test(stem);
@@ -336,7 +341,8 @@ export const QUESTION_FAMILIES: ReadonlyArray<readonly [RegExp, readonly SceneVi
   [/(?:two cars|car [AB] travels|velocity of [AB] relative to [AB]|relative to [AB]|catches? [AB]|100 m ahead of [AB])/i, ["contact_body"]],
   [/(?:(?:(?<!not a )\bprojectile\b)|projected from|thrown horizontally|thrown vertically|from the top of a (?:tower|building)|maximum height of)/i, ["contact_body"]],
   [/(?:uniform circular motion|horizontal circle|centripetal|circular turn|level circular|circular road|curve on a level road|banked|frictionless bank|up the bank|conical pendulum)/i, ["contact_body"]],
-  [/(?:impulse|batsman|recoil|on ice|leans against a wall|ladder of mass|hanging over|pseudo force|\blift\b|\belevator\b|rolling friction|spring of force constant|pendulum hangs|rests on a table|string now makes|bob has mass)/i, ["contact_body"]],
+  [/(?:(?<!unit\s)impulse|batsman|recoil|on ice|leans against a wall|ladder of mass|hanging over|pseudo force|\blift\b|\belevator\b|rolling friction|spring of force constant|pendulum hangs|rests on a table|string now makes|bob has mass)/i, ["contact_body"]],
+  [/(?:unit\s+impulse|dirac(?:\s+delta)?|delta\s+function)/i, ["analytic_curve"]],
   [/(?:x\s*=\s*t|position along a line is x\s*=)/i, ["analytic_curve"]],
   [/(?:accelerates uniformly|train starting from rest|average speed for the whole|velocity-?time|position-?time|displacement-?time|v-t graph|s-t graph|x-t graph)/i, ["state_plot"]],
   [/(?:river|still water|downstream|upstream|rain falls|concurrent forces|triangle of forces|velocity triangles?|makes with the x-axis)/i, ["vector_diagram"]],
@@ -431,6 +437,10 @@ export function applyStemFamilyOverrides(
   if (isDeviceCircuitStem(stem)) drop("energy_level");
   if (isParallelPlateStem(stem)) families.add("point_field");
   if (isHangingWiresLoadStem(stem)) families.add("contact_body");
+  if (isUnitImpulseStem(stem)) {
+    families.add("analytic_curve");
+    drop("contact_body");
+  }
   if (isRiverBoatStem(stem)) {
     families.add("vector_diagram");
     drop("bounded_region");

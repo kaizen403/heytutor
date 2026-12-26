@@ -29,6 +29,7 @@ import {
   isFigureAbsentStem,
   isCurrentSegmentFieldStem,
   isHangingWiresLoadStem,
+  isUnitImpulseStem,
   isIvCharacteristicStem,
   isJunctionSpatialStem,
   isNamedVariationPlotStem,
@@ -1750,11 +1751,35 @@ function lineEndpointsInBounds(
   return [hits[0]!, hits[1]!];
 }
 
+function buildUnitImpulseScene(question: string): SceneDocument {
+  return baseDocument({
+    question,
+    reason: "unit impulse drawn as a spike at t = 0",
+    quantities: [],
+    entities: [
+      { id: "axes", kind: "axes", role: "time axes" },
+      { id: "t0", kind: "point", role: "impulse instant" },
+      { id: "tip", kind: "point", role: "impulse tip" },
+      { id: "impulse", kind: "vector", role: "unit impulse", label: "unit impulse" },
+    ],
+    constructions: [
+      { id: "make_axes", operator: "axes", inputs: { xMin: -2, xMax: 2, yMin: -0.4, yMax: 2.4, xLabel: "x", yLabel: "y" }, outputs: ["axes"] },
+      pointAt("t0", 0, 0),
+      pointAt("tip", 0, 2),
+      { id: "make_impulse", operator: "vector", inputs: { start: "t0", end: "tip" }, outputs: ["impulse"] },
+    ],
+    assertions: [
+      { id: "impulse_exists", predicate: "exists", entities: ["axes", "impulse"], expected: true, severity: "fatal" },
+    ],
+  });
+}
+
 function buildAnalyticCurve(
   question: string,
   _quantities: PlanQuantity[],
   schematic: boolean,
 ): SceneDocument | null {
+  if (isUnitImpulseStem(question)) return buildUnitImpulseScene(question);
   // Family order puts analytic_curve ahead of bounded_region on some stems; an
   // inequality system is still a region, not a bare curve. Two explicit curves
   // stay with the richer function_region picture.
