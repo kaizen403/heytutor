@@ -116,6 +116,11 @@ export function ionicTransferAsked(stem: string): boolean {
   return /kossel|electrovalen|electron transfer|ionic bond/.test(stem);
 }
 
+/** Both bond kinds named, with no salt or molecule to specialise the picture. */
+export function bondingComparisonAsked(stem: string): boolean {
+  return /ionic bonds?/.test(stem) && /covalent bonds?/.test(stem);
+}
+
 export function overlapAsked(stem: string): boolean {
   return molecularOverlapRequested(stem);
 }
@@ -772,4 +777,29 @@ export function buildHydrogenBondScene(question: string): SceneDocument | null {
     return c.build({ caption: `${heavy} intermolecular` });
   }
   return null;
+}
+
+/**
+ * Qualitative ionic versus covalent comparison. No salt or molecule is named,
+ * so the figure uses generic ions and a shared pair rather than inventing NaCl.
+ */
+export function buildBondingComparisonScene(question: string): SceneDocument | null {
+  if (!bondingComparisonAsked(chemStem(question))) return null;
+  const c = new ChemScene(question, "ionic electron transfer beside a covalent shared pair", LEWIS_FAMILY);
+  const ionicIds: string[] = [];
+  ionicIds.push(c.atom("cation", "+", { x: 0, y: 0.4 }, { role: "cation" }));
+  ionicIds.push(c.atom("anion", "−", { x: 2.2, y: 0.4 }, { role: "anion" }));
+  ionicIds.push(c.arrow("transfer", { x: 0.45, y: 0.4 }, { x: 1.7, y: 0.4 }, "electron transfer", "e-"));
+  ionicIds.push(c.text("ionic_kind", { x: 1.1, y: -0.7 }, "ionic bond", "ionic bond"));
+  ionicIds.push(c.text("ionic_note", { x: 1.1, y: -1.25 }, "electron transfer", "ionic bond forms by electron transfer"));
+  c.scene.group("ionic", ionicIds, "ionic bond: electron transfer from cation to anion");
+
+  const covalentIds: string[] = [];
+  covalentIds.push(c.atom("atom_a", "A", { x: 4.6, y: 0.4 }, { role: "covalent atom" }));
+  covalentIds.push(c.atom("atom_b", "B", { x: 6.4, y: 0.4 }, { role: "covalent atom" }));
+  covalentIds.push(...c.bond("shared", "atom_a", "atom_b", { role: "covalent bond" }));
+  covalentIds.push(c.text("covalent_kind", { x: 5.5, y: -0.7 }, "covalent bond", "covalent bond"));
+  covalentIds.push(c.text("covalent_note", { x: 5.5, y: -1.25 }, "shared pair", "covalent bond shares an electron pair"));
+  c.scene.group("covalent", covalentIds, "covalent bond: shared electron pair", ["ionic"]);
+  return c.build({ caption: "ionic bond transfers electrons; covalent bond shares a pair" });
 }

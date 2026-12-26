@@ -841,6 +841,7 @@ export async function runLecture(
         // server's switch from the lab's env with the server's resolver: off unless the
         // lab uses the same optics fallback setting as the dev server.
         admitOwningOpticsArchetype: strictAdmitsOwningOpticsArchetype({ ...planning.gate.diagramStrategy, opticsArchetypeInStrict: resolveOpticsArchetypeInStrict() }),
+        admitVerifiedEngineFallback: planning.gate.diagramStrategy.strategy === "strict",
       },
     };
     run.figureReplayInputs = structuredClone({

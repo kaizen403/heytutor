@@ -452,6 +452,12 @@ export interface ProductionSceneSelectionInput extends ProductionSceneInput {
      * rule in `strictOpticsArchetypeAdmission`. Off unless set.
      */
     admitOwningOpticsArchetype?: boolean;
+    /**
+     * Strict only: when the planner left no admitted scene, a verified engine
+     * figure the stem owns may draw. Off unless set, so older callers keep
+     * suppressing ordinary families.
+     */
+    admitVerifiedEngineFallback?: boolean;
   };
 }
 
@@ -516,6 +522,32 @@ export function strictOpticsArchetypeAdmission(
   if (owner !== selected.sceneDocument.source.archetype) return { admitted: false, reason: "the archetype does not own the stem" };
   const eligibility = opticsArchetypeStrictEligibility(question, selected.sceneDocument, turnPlan);
   return eligibility.eligible ? { admitted: true, reason: `${STRICT_OPTICS_ARCHETYPE_REASON}: ${eligibility.reason}` } : { admitted: false, reason: eligibility.reason };
+}
+
+const VERIFIED_ENGINE_FALLBACK_SOURCES = new Set<FigureSource>([
+  "family", "archetype", "fast_family", "chemistry_family", "source_grounded",
+]);
+
+function lastResortStemOwnsFigure(question: string, family: string | undefined): boolean {
+  return (family === undefined || family === "circuit_network")
+    && /(?:circuit|resistor|battery|\bohm)/i.test(question);
+}
+
+/**
+ * Strict prefers the planner. When that planner left no admitted scene, a
+ * verified family, archetype or named-apparatus schematic may still draw.
+ */
+function strictVerifiedEngineFallbackAdmission(
+  selected: SelectedRepresentation,
+  input: ProductionSceneSelectionInput,
+  question: string,
+  candidate: SceneCandidateValidation<ValidatedSceneCandidate> | null,
+): boolean {
+  if (input.policy?.admitVerifiedEngineFallback !== true || input.policy.preferPlanner !== true) return false;
+  if (input.solverAuthorityBlocked) return false;
+  if (candidate?.valid === true && candidate.value?.document.visualDecision.mode === "scene") return false;
+  if (VERIFIED_ENGINE_FALLBACK_SOURCES.has(selected.figureSource)) return true;
+  return selected.figureSource === "last_resort" && lastResortStemOwnsFigure(question, selected.family);
 }
 
 const sameValue = (first: unknown, second: unknown): boolean => JSON.stringify(first) === JSON.stringify(second);
@@ -1046,7 +1078,13 @@ export function selectProductionScene(input: ProductionSceneSelectionInput): Pro
       ...selected, figureSource: "circular_source",
       reason: `complete circular source program regenerated with verified ProblemIR/solver authority; ${selected.reason}`,
     };
-    const selectedSourceAllowed = policySourceAllowed || strictOpticsAdmission?.admitted === true || circularSourceAdmitted;
+    const engineFallbackAdmitted = !policySourceAllowed && strictOpticsAdmission?.admitted !== true && !circularSourceAdmitted
+      && strictVerifiedEngineFallbackAdmission(selected, input, question, candidateValidation);
+    if (engineFallbackAdmitted) {
+      selected = { ...selected, reason: `planner left no admitted scene; verified engine fallback; ${selected.reason}` };
+    }
+    const selectedSourceAllowed = policySourceAllowed || strictOpticsAdmission?.admitted === true || circularSourceAdmitted
+      || engineFallbackAdmitted;
     const saveFailure = selectedHasInk && selectedSourceAllowed && selected.sceneDocument.visualDecision.mode === "scene"
       ? liveSceneSaveFailure({ document: selected.sceneDocument, question, turnPlan, tier: selected.tier, problemIR }) : null;
     const selectedIsDrawable = !input.solverAuthorityBlocked && selectedHasInk && selectedSourceAllowed && !saveFailure &&

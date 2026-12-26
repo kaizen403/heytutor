@@ -1,0 +1,1 @@
+tsx scripts/verify/verify-strict-engine-fallback.ts

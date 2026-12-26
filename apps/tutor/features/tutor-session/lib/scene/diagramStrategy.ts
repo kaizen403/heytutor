@@ -110,7 +110,7 @@ export function strictAdmitsOwningOpticsArchetype(decision: DiagramStrategyDecis
   return decision.strategy === "strict" && decision.opticsArchetypeInStrict === true;
 }
 
-/** Complete source programs cross their own admission boundary; ordinary families stay suppressed in strict. */
+/** Complete source programs cross their own admission boundary. Ordinary families stay off this allowlist; live strict may still admit a verified engine fallback after the planner leaves no scene. */
 export function diagramStrategyAllowsFigureSource(
   decision: DiagramStrategyDecision,
   source: FigureSource,
