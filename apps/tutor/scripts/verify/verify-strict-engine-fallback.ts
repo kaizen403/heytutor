@@ -113,4 +113,44 @@ const naclFamily = synthesizeFamilyScene({ question: nacl, families: ["chem_lewi
 assert(naclFamily);
 assert(labels(naclFamily).includes("Na"));
 
+const failedPlanIncline = `(Diagram showing a box being pushed up an inclined plane of length L, height h, and angle of inclination theta)
+A force is used to push a box of mass m up the slope of an inclined plane with constant velocity, as shown in the figure below.`;
+const otherDecision = decideDiagramStrategy({
+  assignedStrategy: "current", chemistryLane: false, codeLesson: false, dsa: false, doubt: false,
+  subject: "other", strictSubjects: ["maths", "physics"], opticsArchetypeInStrict: true,
+});
+const otherPolicy = {
+  preferPlanner: false,
+  allowedFigureSources: FIGURE_SOURCES.filter((source) => diagramStrategyAllowsFigureSource(otherDecision, source)),
+};
+const failedPlanInclineOff = selectProductionScene({
+  question: failedPlanIncline, turnPlan: planFor(failedPlanIncline), problemIR: null,
+  sceneCapabilities: inferSceneCapabilities(failedPlanIncline, { turnPlan: planFor(failedPlanIncline) }),
+  policy: otherPolicy,
+});
+assert.equal(failedPlanInclineOff.representation, null, "an accepted other-subject plan still suppresses the incline");
+const failedPlanInclineOn = selectProductionScene({
+  question: failedPlanIncline, turnPlan: planFor(failedPlanIncline), problemIR: null,
+  sceneCapabilities: inferSceneCapabilities(failedPlanIncline, { turnPlan: planFor(failedPlanIncline) }),
+  policy: { ...otherPolicy, admitNamedApparatusWithoutAcceptedPlan: true },
+});
+assert(failedPlanInclineOn.representation, failedPlanInclineOn.reason);
+assert.equal(failedPlanInclineOn.representation.sceneDocument.source.archetype, "blocks_contact");
+
+const gauss = "A closed cubical surface encloses a point charge away from its centre. Draw the field.";
+const gaussOn = selectProductionScene({
+  question: gauss, turnPlan: planFor(gauss), problemIR: null,
+  sceneCapabilities: inferSceneCapabilities(gauss, { turnPlan: planFor(gauss) }),
+  policy: { ...otherPolicy, admitNamedApparatusWithoutAcceptedPlan: true },
+});
+assert.equal(gaussOn.representation, null, "a failed-plan other-subject Gauss lesson still draws no two-charge figure");
+
+const kirchhoff = "Using Kirchhoff's laws, explain current in each branch of a circuit with two batteries.";
+const kirchhoffOn = selectProductionScene({
+  question: kirchhoff, turnPlan: planFor(kirchhoff), problemIR: null,
+  sceneCapabilities: inferSceneCapabilities(kirchhoff, { turnPlan: planFor(kirchhoff) }),
+  policy: { ...otherPolicy, admitNamedApparatusWithoutAcceptedPlan: true },
+});
+assert.equal(kirchhoffOn.representation, null, "a failed-plan other-subject Kirchhoff lesson still draws no two-battery network");
+
 console.log("strict engine fallback verification passed");

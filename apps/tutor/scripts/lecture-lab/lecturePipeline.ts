@@ -842,6 +842,7 @@ export async function runLecture(
         // lab uses the same optics fallback setting as the dev server.
         admitOwningOpticsArchetype: strictAdmitsOwningOpticsArchetype({ ...planning.gate.diagramStrategy, opticsArchetypeInStrict: resolveOpticsArchetypeInStrict() }),
         admitVerifiedEngineFallback: planning.gate.diagramStrategy.strategy === "strict",
+        admitNamedApparatusWithoutAcceptedPlan: run.turnPlanStatus === "fallback",
       },
     };
     run.figureReplayInputs = structuredClone({
