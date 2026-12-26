@@ -1004,6 +1004,7 @@ export function useQuestionHandler(
       let diagramSubject: import("@heytutor/tutor-core").DiagramSubject = "other";
       let diagramStrategySubject: import("@heytutor/tutor-core").DiagramSubject = "other";
       let plannedSubject: string | undefined;
+      let turnPlanAccepted = false;
       let diagramStrategyDecision = liveDiagramStrategyDecision({
         assignedStrategy: billed.diagramStrategy,
         subject: diagramStrategySubject,
@@ -1378,6 +1379,7 @@ export function useQuestionHandler(
         };
 
         if (recoveredScene) {
+          turnPlanAccepted = true;
           turnPlan = recoveredScene.turnPlan;
           // The recovered scene's recorded subject; recoveryForPlanning admitted it.
           diagramSubject = recoveredScene.subject ?? diagramSubject;
@@ -1464,6 +1466,7 @@ export function useQuestionHandler(
           // `auditTurnPlanV3` itself is untouched in tutor-core and keeps its
           // gate, so restoring it here is a one-line change.
           turnPlanMs = Date.now() - turnPlanStartedAt;
+          turnPlanAccepted = plannedTurn !== null;
           diagramSubject = plannedTurn?.subject ?? subjectFromRejectedTurnPlanOutcomes(turnPlanOutcomes);
           // Rejected-plan consensus is metadata; strict was measured on accepted plans.
           diagramStrategySubject = plannedTurn ? diagramSubject : "other";
@@ -1822,6 +1825,7 @@ export function useQuestionHandler(
             preferPlanner: diagramStrategyDecision.strategy === "strict",
             admitOwningOpticsArchetype: strictAdmitsOwningOpticsArchetype(diagramStrategyDecision),
             admitVerifiedEngineFallback: diagramStrategyDecision.strategy === "strict",
+            admitNamedApparatusWithoutAcceptedPlan: !turnPlanAccepted,
             // The strategy reads only an accepted plan's subject; a chemistry
             // consensus from rejected plans still refuses planner figures.
             allowedFigureSources: FIGURE_SOURCES.filter((source) => (diagramStrategyAllowsFigureSource(diagramStrategyDecision, source) &&

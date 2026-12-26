@@ -458,6 +458,12 @@ export interface ProductionSceneSelectionInput extends ProductionSceneInput {
      * suppressing ordinary families.
      */
     admitVerifiedEngineFallback?: boolean;
+    /**
+     * When the turn plan was rejected, strategy subject stays `other` and
+     * ordinary families remain suppressed. A named-apparatus figure the stem
+     * itself asks for may still draw. Off unless set.
+     */
+    admitNamedApparatusWithoutAcceptedPlan?: boolean;
   };
 }
 
@@ -531,6 +537,41 @@ const VERIFIED_ENGINE_FALLBACK_SOURCES = new Set<FigureSource>([
 function lastResortStemOwnsFigure(question: string, family: string | undefined): boolean {
   return (family === undefined || family === "circuit_network")
     && /(?:circuit|resistor|battery|\bohm)/i.test(question);
+}
+
+const FAILED_PLAN_NAMED_APPARATUS: ReadonlyArray<readonly [RegExp, ReadonlySet<string>]> = [
+  [/(?:inclin)/i, new Set(["incline_body", "pulley_incline", "blocks_contact"])],
+  [/(?:pendulum)/i, new Set(["simple_pendulum", "conical_pendulum"])],
+  [/(?:parallel[- ]plate)/i, new Set(["parallel_plates"])],
+  [/(?:parallel wires)/i, new Set(["parallel_wires"])],
+  [/(?:\blens\b|\bmirror\b)/i, new Set(["thin_lens", "spherical_mirror"])],
+];
+
+function electronicsDeviceStem(question: string): boolean {
+  return /(?:emitter|follower|transistor|op-?amp|mosfet)/i.test(question);
+}
+
+/**
+ * A rejected plan cannot enable strict, and subject `other` still refuses
+ * ordinary families. The stem may still name the apparatus the engine drew.
+ */
+function namedApparatusWithoutAcceptedPlanAdmission(
+  selected: SelectedRepresentation,
+  input: ProductionSceneSelectionInput,
+  question: string,
+  candidate: SceneCandidateValidation<ValidatedSceneCandidate> | null,
+): boolean {
+  if (input.policy?.admitNamedApparatusWithoutAcceptedPlan !== true) return false;
+  if (input.solverAuthorityBlocked) return false;
+  if (candidate?.valid === true && candidate.value?.document.visualDecision.mode === "scene") return false;
+  if (electronicsDeviceStem(question)) return false;
+  const drawn = selected.sceneDocument.source.archetype;
+  if ((selected.figureSource === "archetype" || selected.figureSource === "fast_family") && typeof drawn === "string") {
+    const owner = detectArchetype(question, { turnPlan: input.turnPlan, problemIR: input.problemIR ?? null })?.id;
+    if (owner !== drawn) return false;
+    return FAILED_PLAN_NAMED_APPARATUS.some(([cue, ids]) => cue.test(question) && ids.has(drawn));
+  }
+  return false;
 }
 
 /**
@@ -1083,8 +1124,14 @@ export function selectProductionScene(input: ProductionSceneSelectionInput): Pro
     if (engineFallbackAdmitted) {
       selected = { ...selected, reason: `planner left no admitted scene; verified engine fallback; ${selected.reason}` };
     }
+    const namedApparatusAdmitted = !policySourceAllowed && strictOpticsAdmission?.admitted !== true && !circularSourceAdmitted
+      && !engineFallbackAdmitted
+      && namedApparatusWithoutAcceptedPlanAdmission(selected, input, question, candidateValidation);
+    if (namedApparatusAdmitted) {
+      selected = { ...selected, reason: `turn plan was not accepted; named apparatus figure; ${selected.reason}` };
+    }
     const selectedSourceAllowed = policySourceAllowed || strictOpticsAdmission?.admitted === true || circularSourceAdmitted
-      || engineFallbackAdmitted;
+      || engineFallbackAdmitted || namedApparatusAdmitted;
     const saveFailure = selectedHasInk && selectedSourceAllowed && selected.sceneDocument.visualDecision.mode === "scene"
       ? liveSceneSaveFailure({ document: selected.sceneDocument, question, turnPlan, tier: selected.tier, problemIR }) : null;
     const selectedIsDrawable = !input.solverAuthorityBlocked && selectedHasInk && selectedSourceAllowed && !saveFailure &&
