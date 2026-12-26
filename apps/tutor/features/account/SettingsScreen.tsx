@@ -1,6 +1,6 @@
 "use client";
 
-import { INDIAN_LANGUAGE_OPTIONS } from "@heytutor/tutor-core";
+import { ENGLISH_ACCENT_OPTIONS, INDIAN_LANGUAGE_OPTIONS } from "@heytutor/tutor-core";
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
@@ -204,9 +204,14 @@ export function SettingsScreen({ section }: { section: string }) {
           {active === "voice" ? (
             <AccountCard title="Voice and speech">
               <div className="mt-3 flex flex-wrap gap-2">
-                <Choice label="India" checked={english && settings.accent === "india"} onClick={() => patch({ audioLanguage: "english", accent: "india" })} />
-                <Choice label="UK" checked={english && settings.accent === "uk"} onClick={() => patch({ audioLanguage: "english", accent: "uk" })} />
-                <Choice label="US" checked={english && settings.accent === "us"} onClick={() => patch({ audioLanguage: "english", accent: "us" })} />
+                {ENGLISH_ACCENT_OPTIONS.map(({ accent, label }) => (
+                  <Choice
+                    key={accent}
+                    label={label}
+                    checked={english && settings.accent === accent}
+                    onClick={() => patch({ audioLanguage: "english", accent })}
+                  />
+                ))}
                 {hinglishAvailable ? (
                 INDIAN_LANGUAGE_OPTIONS.map(({ language, label }) => (
                   <Choice

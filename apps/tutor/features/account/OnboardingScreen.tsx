@@ -22,6 +22,7 @@ import {
   DEFAULT_ACCENT,
   DEFAULT_AUDIO_LANGUAGE,
   DEFAULT_FAMILIARITY,
+  ENGLISH_ACCENT_OPTIONS,
   type SubjectFamiliarity,
   type TutorAccent,
 } from "@heytutor/tutor-core";
@@ -371,9 +372,14 @@ export function OnboardingScreen({
               <fieldset>
                 <legend className="text-sm font-medium text-frost">{copy.shared.voiceLegend}</legend>
                 <div className="mt-3 flex flex-wrap gap-2">
-                  <Choice label="India" checked={accent === "india"} onClick={() => setAccent("india")} />
-                  <Choice label="UK" checked={accent === "uk"} onClick={() => setAccent("uk")} />
-                  <Choice label="US" checked={accent === "us"} onClick={() => setAccent("us")} />
+                  {ENGLISH_ACCENT_OPTIONS.map(({ accent: optionAccent, label }) => (
+                    <Choice
+                      key={optionAccent}
+                      label={label}
+                      checked={accent === optionAccent}
+                      onClick={() => setAccent(optionAccent)}
+                    />
+                  ))}
                 </div>
               </fieldset>
 

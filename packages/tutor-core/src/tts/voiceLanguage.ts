@@ -31,6 +31,13 @@ export type TutorAudioLanguage = (typeof TUTOR_AUDIO_LANGUAGES)[number];
 export const TUTOR_ACCENTS = ["india", "uk", "us"] as const;
 export type TutorAccent = (typeof TUTOR_ACCENTS)[number];
 
+/** Student-facing English voice labels. The stored accent keys stay india/uk/us. */
+export const ENGLISH_ACCENT_OPTIONS = [
+  { accent: "india", label: "EN IN" },
+  { accent: "uk", label: "EN UK" },
+  { accent: "us", label: "EN US" },
+] as const satisfies ReadonlyArray<{ accent: TutorAccent; label: string }>;
+
 /** Indian English is the product default; every fallback lands back here. */
 export const DEFAULT_AUDIO_LANGUAGE: TutorAudioLanguage = "english";
 export const DEFAULT_ACCENT: TutorAccent = "india";
