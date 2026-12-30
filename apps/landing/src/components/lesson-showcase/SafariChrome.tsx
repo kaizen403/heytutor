@@ -3,7 +3,7 @@ import {
 } from 'lucide-react'
 import Logo from '../Logo'
 import metadata from '../hero-lesson/lessonMetadata.json'
-import { heroLessonLocaleLabel, type HeroLessonLocale } from '../hero-lesson/heroLessonLocale'
+import { DEFAULT_HERO_LESSON_LOCALE, heroLessonLocaleLabel, type HeroLessonLocale } from '../hero-lesson/heroLessonLocale'
 import type { SoundState } from '../hero-lesson/useLessonSimulation'
 
 const LESSON_TITLE = metadata.title
@@ -43,7 +43,7 @@ const ToolIcon = ({ children }: { children: React.ReactNode }) => (
 export default function SafariChrome({
   sound,
   onToggle,
-  locale = 'en-GB',
+  locale = DEFAULT_HERO_LESSON_LOCALE,
 }: {
   sound: SoundState
   onToggle: () => void
@@ -125,8 +125,8 @@ export default function SafariChrome({
               type="button"
               data-sound-toggle
               onClick={onToggle}
-              aria-label={muted ? `Play lesson voice in ${language}` : 'Mute lesson voice'}
-              title={muted ? `Play in ${language}` : 'Mute'}
+              aria-label={muted ? `Listen to the lesson in ${language}` : 'Mute lesson voice'}
+              title={muted ? 'Listen' : 'Mute'}
               className={`ml-auto flex h-8 w-8 shrink-0 cursor-pointer touch-manipulation items-center justify-center rounded-[4px] transition-colors hover:bg-white/10 sm:h-6 sm:w-6 sm:rounded-[5px] ${
                 muted ? 'text-sky-400 lsn-audio-hint' : 'text-[#C9C9CE]'
               }`}

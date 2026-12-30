@@ -1,29 +1,14 @@
-export type HeroLessonLocale = 'hi-IN' | 'en-GB'
+export type HeroLessonLocale = 'en-US'
 
-export interface HeroLessonLocaleSignals {
-  country?: string | null
-  language?: string | null
-  timeZone?: string | null
-}
+/** Every visitor hears the tutor's default voice, US English, in every country. */
+export const DEFAULT_HERO_LESSON_LOCALE: HeroLessonLocale = 'en-US'
 
-const INDIA_ZONES = new Set(['Asia/Kolkata', 'Asia/Calcutta'])
-
-/** Hosting country wins. Browser signals are only a local-development fallback. */
-export function heroLessonLocaleFromSignals({
-  country,
-  language,
-  timeZone,
-}: HeroLessonLocaleSignals): HeroLessonLocale {
-  const normalizedCountry = country?.trim().toUpperCase() ?? ''
-  if (/^[A-Z]{2}$/.test(normalizedCountry) && normalizedCountry !== 'XX') {
-    return normalizedCountry === 'IN' ? 'hi-IN' : 'en-GB'
-  }
-  if (INDIA_ZONES.has(timeZone ?? '') || /-IN$/i.test(language ?? '')) return 'hi-IN'
-  return 'en-GB'
+const LOCALE_LABELS: Record<HeroLessonLocale, string> = {
+  'en-US': 'US English',
 }
 
 export function heroLessonLocaleLabel(locale: HeroLessonLocale): string {
-  return locale === 'hi-IN' ? 'Hinglish' : 'UK English'
+  return LOCALE_LABELS[locale]
 }
 
 export function heroLessonAssets(locale: HeroLessonLocale): { audio: string; timings: string } {

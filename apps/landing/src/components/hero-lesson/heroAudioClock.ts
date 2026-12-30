@@ -8,7 +8,7 @@
  * in half; Konva jank then looks like more drift and seeks again. Audio is
  * the master clock. The lesson and the pen follow it.
  */
-import { loopDuration, teachStart, type LessonTiming } from './lessonScript.ts'
+import { loopDuration, type LessonTiming } from './lessonScript.ts'
 import { shouldAttemptHeroPlayback } from './heroVoicePolicy.ts'
 
 /** Off-screen / tab-hidden must hold this long before we pause. 3D
@@ -18,8 +18,7 @@ export const HERO_VISIBILITY_PAUSE_MS = 1000
 
 export function lessonOffsetSec(tSeconds: number, timing: LessonTiming): number {
   const loopSec = loopDuration(timing)
-  const t = ((tSeconds % loopSec) + loopSec) % loopSec
-  return t - teachStart()
+  return ((tSeconds % loopSec) + loopSec) % loopSec
 }
 
 function isHeroNarrationWindow(offsetSec: number, totalSec: number): boolean {
@@ -27,7 +26,7 @@ function isHeroNarrationWindow(offsetSec: number, totalSec: number): boolean {
 }
 
 /**
- * A tap that lands in typing / hold / clear would otherwise be spent on a
+ * A tap that lands in hold / clear would otherwise be spent on a
  * pause(), and iOS would block every later start(). Jump to the next
  * narration start so the gesture's start() is the one that speaks.
  */
@@ -39,12 +38,7 @@ export function snapToNarrationIfDeadAir(
   if (isHeroNarrationWindow(offset, timing.total)) {
     return { tSeconds, lessonOffsetSec: offset }
   }
-  const loopSec = loopDuration(timing)
-  const pos = ((tSeconds % loopSec) + loopSec) % loopSec
-  const teach = teachStart()
-  const wait = pos < teach ? teach - pos : loopSec - pos + teach
-  const next = tSeconds + wait
-  return { tSeconds: next, lessonOffsetSec: 0 }
+  return { tSeconds: tSeconds + loopDuration(timing) - offset, lessonOffsetSec: 0 }
 }
 
 export function shouldPauseHeroLesson(input: {
@@ -65,7 +59,7 @@ export function isUnlockBlockingError(error: unknown): boolean {
  * WebKit reports `interrupted` when the phone's audio session is taken
  * away (silent switch, background, Control Center). resume() must run for
  * that state too — gating only on `suspended` leaves iOS silent after the
- * Hear-this-lesson tap.
+ * Listen tap.
  */
 export function audioContextNeedsResume(state: string): boolean {
   return state === 'suspended' || state === 'interrupted'
@@ -81,7 +75,7 @@ export function startTimeMsToMatchAudio(input: {
   pausedAccumMs: number
   audioPositionSec: number
 }): number {
-  return input.nowMs - input.pausedAccumMs - (input.audioPositionSec + teachStart()) * 1000
+  return input.nowMs - input.pausedAccumMs - input.audioPositionSec * 1000
 }
 
 export interface HeroAudioTickInput {

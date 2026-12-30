@@ -24,7 +24,7 @@ import {
 } from './heroAudioClock'
 import { useHeroInk } from './useHeroInk'
 import { createHeroAudioEngine, type HeroAudioEngine } from './heroAudioEngine'
-import { heroLessonAssets, type HeroLessonLocale } from './heroLessonLocale'
+import { DEFAULT_HERO_LESSON_LOCALE, heroLessonAssets, type HeroLessonLocale } from './heroLessonLocale'
 
 export type SoundState = 'loading' | 'unavailable' | 'off' | 'on'
 
@@ -40,7 +40,7 @@ interface SimInternals {
 }
 
 /**
- * Drives the hero's self-playing lesson: the surrounding chrome (typing, chip,
+ * Drives the hero's self-playing lesson: the surrounding chrome (chip,
  * bubble) runs on one pause-aware wall clock, and the real whiteboard renderer
  * is driven by heroLessonPlayer against the same clock. While the voice is
  * speaking, that clock is slaved to the audio engine — the board never seeks
@@ -48,7 +48,7 @@ interface SimInternals {
  */
 export function useLessonSimulation(
   rootRef: RefObject<HTMLElement | null>,
-  locale: HeroLessonLocale = 'en-GB',
+  locale: HeroLessonLocale = DEFAULT_HERO_LESSON_LOCALE,
 ): {
   snapshot: LessonSnapshot
   sound: SoundState
@@ -63,8 +63,11 @@ export function useLessonSimulation(
     reduced ? completedSnapshot() : deriveSnapshot(0, toPlaybackTiming(fallbackTiming(locale)), locale),
   )
   const [sound, setSound] = useState<SoundState>(reduced ? 'unavailable' : 'loading')
-  const [cursorState, setCursorState] = useState<CursorState>('thinking')
+  const [cursorState, setCursorState] = useState<CursorState>('speaking')
   const [boardReady, setBoardReady] = useState(false)
+  /** Bumped by the first Listen, which replays the lesson from "Given". */
+  const [run, setRun] = useState(0)
+  const heardRef = useRef(false)
   const [timingLocale, setTimingLocale] = useState<HeroLessonLocale | null>(null)
   const segments = useMemo(() => heroSegments(locale), [locale])
   const boardHandleRef = useRef<WhiteboardHandle | null>(null)
@@ -88,8 +91,9 @@ export function useLessonSimulation(
     setBoardReady(handle !== null)
   }, [])
 
-  /* Sound on, joined wherever the loop currently is — and if the loop is in
-     dead air (typing / hold / clear), the clock is pulled forward to the next
+  /* The first Listen restarts the lesson at "Given", so the visitor hears it
+     from the top. After that: sound on, joined wherever the loop
+     currently is, and if the loop is in dead air (hold / clear), the clock is pulled forward to the next
      narration start so the start() is issued inside this very gesture, in sync
      with the ink. iOS unlocks Web Audio only for a resume() called
      synchronously inside the gesture handler; a gesture that lands in dead air
@@ -114,6 +118,14 @@ export function useLessonSimulation(
     engine.unlock()
     st.soundOn = true
     setSound('on')
+    if (!heardRef.current) {
+      heardRef.current = true
+      st.start = performance.now()
+      st.pausedAccum = 0
+      engine.start(0)
+      setRun((value) => value + 1)
+      return
+    }
     const nowMs = st.pausedAt ?? performance.now()
     const t = (nowMs - st.start - st.pausedAccum) / 1000
     const snapped = snapToNarrationIfDeadAir(t, st.timing)
@@ -140,9 +152,10 @@ export function useLessonSimulation(
 
     void (async () => {
       try {
-        const [timingRes, audioRes] = await Promise.all([fetch(assets.timings), fetch(assets.audio)])
+        const audioRequest = fetch(assets.audio)
+        audioRequest.catch(() => {}) // Reported where it is awaited below.
+        const timingRes = await fetch(assets.timings)
         if (!timingRes.ok) throw new Error(`timings ${timingRes.status}`)
-        if (!audioRes.ok) throw new Error(`audio ${audioRes.status}`)
         const data = (await timingRes.json()) as LessonTiming
         if (
           !Array.isArray(data?.starts) ||
@@ -151,9 +164,14 @@ export function useLessonSimulation(
         ) {
           throw new Error('malformed timings')
         }
-        const buf = await audioRes.arrayBuffer()
         if (cancelled) return
         st.timing = toPlaybackTiming(data)
+        // The pen needs only the timings; it must not idle while the MP3 downloads.
+        setTimingLocale(locale)
+        const audioRes = await audioRequest
+        if (!audioRes.ok) throw new Error(`audio ${audioRes.status}`)
+        const buf = await audioRes.arrayBuffer()
+        if (cancelled) return
         await engine.loadFromArrayBuffer(buf)
         if (cancelled) return
         if (!engine.isReady()) throw new Error('audio decode failed')
@@ -268,6 +286,9 @@ export function useLessonSimulation(
     const st = stRef.current
     st.start = performance.now()
     st.pausedAccum = 0
+    // Still off-screen: hold at 0, or the time spent loading is owed as an idle pen.
+    if (st.pausedAt !== null) st.pausedAt = st.start
+    void board.clearBoard()
 
     let cancelled = false
     const controls: HeroPlayerControls = {
@@ -300,7 +321,7 @@ export function useLessonSimulation(
       inkRef.current.cancelRef.current = true
       board.cancelAnimations()
     }
-  }, [reduced, boardReady, timingLocale, locale, segments])
+  }, [reduced, boardReady, timingLocale, locale, segments, run])
 
   useEffect(() => {
     if (!reduced || !boardReady || !boardHandleRef.current) return

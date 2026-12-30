@@ -3,7 +3,7 @@ import { getSegmentCommands, type DrawCommand } from '@heytutor/drawing'
 import type { CursorState, WhiteboardHandle } from '@heytutor/whiteboard'
 import { drawSegmentInk, planSegmentInk } from '../../../../tutor/features/tutor-session/lib/turn/segmentInk'
 import type { ExecuteCommandOptions } from '../../../../tutor/features/tutor-session/hooks/turn/types'
-import { CLEAR_DURATION, HOLD_DURATION, HERO_SEGMENTS, VERIFIED_DIAGRAM, teachStart, type LessonTiming } from './lessonScript'
+import { CLEAR_DURATION, HOLD_DURATION, HERO_SEGMENTS, VERIFIED_DIAGRAM, type LessonTiming } from './lessonScript'
 
 export interface HeroPlayerControls {
   getAudioPositionMs: () => number
@@ -25,9 +25,8 @@ export async function runHeroLessonLoop(
   ink: HeroInk,
   segments = HERO_SEGMENTS,
 ): Promise<void> {
-  const teachMs = teachStart() * 1000
   const totalMs = timing.total * 1000
-  const loopMs = teachMs + totalMs + (HOLD_DURATION + CLEAR_DURATION) * 1000
+  const loopMs = totalMs + (HOLD_DURATION + CLEAR_DURATION) * 1000
   const ok = () => !c.isCancelled()
   while (ok()) {
     const loopStart = c.getMonotonicMs()
@@ -36,14 +35,12 @@ export async function runHeroLessonLoop(
       return ok()
     }
     ink.reset(VERIFIED_DIAGRAM)
-    c.setCursorState('thinking')
-    if (!(await at(teachMs))) return
     c.setCursorState('speaking')
     for (let index = 0; index < segments.length; index++) {
       const segment = segments[index]
       const startMs = timing.starts[index] * 1000
       const endMs = (timing.starts[index + 1] ?? timing.total) * 1000
-      if (!(await at(teachMs + startMs))) return
+      if (!(await at(startMs))) return
       const commands = getSegmentCommands(segment)
       const segmentClock = () => Math.max(0, c.getAudioPositionMs() - startMs)
       await drawSegmentInk({
@@ -69,7 +66,7 @@ export async function runHeroLessonLoop(
       if (!ok()) return
     }
     c.setCursorState('idle')
-    if (!(await at(teachMs + totalMs + HOLD_DURATION * 1000))) return
+    if (!(await at(totalMs + HOLD_DURATION * 1000))) return
     c.setCursorState('erasing')
     await board.clearBoard(900)
     if (!(await at(loopMs))) return

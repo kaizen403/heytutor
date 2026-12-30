@@ -38,14 +38,14 @@ export const ENGLISH_ACCENT_OPTIONS = [
   { accent: "us", label: "EN US" },
 ] as const satisfies ReadonlyArray<{ accent: TutorAccent; label: string }>;
 
-/** Indian English is the product default; every fallback lands back here. */
+/** US English is the product default; every fallback lands back here. */
 export const DEFAULT_AUDIO_LANGUAGE: TutorAudioLanguage = "english";
-export const DEFAULT_ACCENT: TutorAccent = "india";
+export const DEFAULT_ACCENT: TutorAccent = "us";
 
 export const TUTOR_VOICE_KEYS = ["en-IN", "en-GB", "en-US", ...INDIAN_LANGUAGE_OPTIONS.map((option) => option.voiceKey)] as const;
 export type TutorVoiceKey = (typeof TUTOR_VOICE_KEYS)[number];
 
-export const DEFAULT_VOICE_KEY: TutorVoiceKey = "en-IN";
+export const DEFAULT_VOICE_KEY: TutorVoiceKey = "en-US";
 
 /** HTTP header carrying the voice key on `/api/tts` and `/api/tts/stream`. */
 export const TTS_LANG_HEADER = "x-tts-lang";
@@ -65,7 +65,7 @@ export function isTutorAccent(value: unknown): value is TutorAccent {
   return typeof value === "string" && (TUTOR_ACCENTS as readonly string[]).includes(value);
 }
 
-/** Anything unrecognised falls back to Indian English rather than going silent. */
+/** Anything unrecognised falls back to US English rather than going silent. */
 export function normalizeVoiceKey(value: unknown): TutorVoiceKey {
   return isTutorVoiceKey(value) ? value : DEFAULT_VOICE_KEY;
 }

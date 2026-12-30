@@ -6,7 +6,7 @@ import asset from './lessonAsset.json' with { type: 'json' }
 import narration from './lessonNarration.json' with { type: 'json' }
 import type { TutorSegment, VerifiedDiagram } from '@heytutor/drawing'
 import type { AudioTimings } from '@heytutor/tutor-core'
-import type { HeroLessonLocale } from './heroLessonLocale'
+import { DEFAULT_HERO_LESSON_LOCALE, type HeroLessonLocale } from './heroLessonLocale.ts'
 
 export const QUESTION_TEXT = asset.question
 export const LESSON_TITLE = asset.title
@@ -26,15 +26,14 @@ function localizeSegments(locale: HeroLessonLocale): HeroSegment[] {
 }
 
 const HERO_SEGMENTS_BY_LOCALE: Record<HeroLessonLocale, HeroSegment[]> = {
-  'en-GB': localizeSegments('en-GB'),
-  'hi-IN': localizeSegments('hi-IN'),
+  'en-US': localizeSegments('en-US'),
 }
 
 export function heroSegments(locale: HeroLessonLocale): HeroSegment[] {
   return HERO_SEGMENTS_BY_LOCALE[locale]
 }
 
-export const HERO_SEGMENTS = heroSegments('en-GB')
+export const HERO_SEGMENTS = heroSegments(DEFAULT_HERO_LESSON_LOCALE)
 
 function summarizeSegments(locale: HeroLessonLocale) {
   return heroSegments(locale).map((segment) => ({
@@ -46,15 +45,14 @@ function summarizeSegments(locale: HeroLessonLocale) {
 }
 
 const LESSON_SEGMENTS_BY_LOCALE = {
-  'en-GB': summarizeSegments('en-GB'),
-  'hi-IN': summarizeSegments('hi-IN'),
+  'en-US': summarizeSegments('en-US'),
 } satisfies Record<HeroLessonLocale, ReturnType<typeof summarizeSegments>>
 
 export function lessonSegments(locale: HeroLessonLocale) {
   return LESSON_SEGMENTS_BY_LOCALE[locale]
 }
 
-export const SEGMENTS = lessonSegments('en-GB')
+export const SEGMENTS = lessonSegments(DEFAULT_HERO_LESSON_LOCALE)
 
 /* ── Timing model ─────────────────────────────────────────────────────────── */
 
@@ -63,11 +61,11 @@ export interface LessonTiming {
   starts: number[]
   /** Total spoken duration, seconds. */
   total: number
-  /** Per-sentence provider alignment; Hinglish carries duration only. */
+  /** Per-sentence provider alignment. */
   segments?: AudioTimings[]
 }
 
-export function fallbackTiming(locale: HeroLessonLocale = 'en-GB'): LessonTiming {
+export function fallbackTiming(locale: HeroLessonLocale = DEFAULT_HERO_LESSON_LOCALE): LessonTiming {
   const starts: number[] = []
   let t = 0
   for (const seg of lessonSegments(locale)) {
@@ -77,9 +75,6 @@ export function fallbackTiming(locale: HeroLessonLocale = 'en-GB'): LessonTiming
   return { starts, total: t }
 }
 
-const TYPING_CHARS_PER_SECOND = 38
-const TYPING_DURATION = QUESTION_TEXT.length / TYPING_CHARS_PER_SECOND
-const SUBMIT_PAUSE = 5.6
 export const HOLD_DURATION = 6.0
 export const CLEAR_DURATION = 1.2
 
@@ -100,23 +95,18 @@ export function toPlaybackTiming(raw: LessonTiming): LessonTiming {
   }
 }
 
-export function teachStart(): number {
-  return TYPING_DURATION + SUBMIT_PAUSE
-}
-
+/** The loop opens on the first written row ("Given"): no typing, no thinking. */
 export function loopDuration(timing: LessonTiming): number {
-  return teachStart() + timing.total + HOLD_DURATION + CLEAR_DURATION
+  return timing.total + HOLD_DURATION + CLEAR_DURATION
 }
 
 /* ── Pure state derivation: chrome state is a function of time ───────────── */
 
-export type SimPhase = 'typing' | 'submit' | 'teaching' | 'hold' | 'clearing'
+export type SimPhase = 'teaching' | 'hold' | 'clearing'
 
 export interface LessonSnapshot {
   timeSeconds?: number
   phase: SimPhase
-  /** Characters of the question currently visible in the input. */
-  typedCount: number
   /** Narration bubble text ('' hides the bubble). */
   bubble: string
   chip: 'thinking' | 'teaching'
@@ -127,34 +117,10 @@ export interface LessonSnapshot {
 export function deriveSnapshot(
   timeSeconds: number,
   timing: LessonTiming,
-  locale: HeroLessonLocale = 'en-GB',
+  locale: HeroLessonLocale = DEFAULT_HERO_LESSON_LOCALE,
 ): LessonSnapshot {
   const loop = loopDuration(timing)
-  const t = ((timeSeconds % loop) + loop) % loop
-  const teach = teachStart()
-
-  if (t < TYPING_DURATION) {
-    return {
-      phase: 'typing',
-      typedCount: Math.min(QUESTION_TEXT.length, Math.floor(t * TYPING_CHARS_PER_SECOND)),
-      bubble: '',
-      chip: 'thinking',
-      teaching: false,
-    }
-  }
-
-  if (t < teach) {
-    const st = t - TYPING_DURATION
-    return {
-      phase: 'submit',
-      typedCount: st < 0.35 ? QUESTION_TEXT.length : 0,
-      bubble: '',
-      chip: 'thinking',
-      teaching: false,
-    }
-  }
-
-  const lt = t - teach
+  const lt = ((timeSeconds % loop) + loop) % loop
   const segments = lessonSegments(locale)
 
   if (lt < timing.total) {
@@ -162,7 +128,6 @@ export function deriveSnapshot(
     for (let i = 0; i < segments.length; i++) if (timing.starts[i] <= lt) seg = i
     return {
       phase: 'teaching',
-      typedCount: 0,
       bubble: segments[seg].bubble,
       chip: 'teaching',
       teaching: true,
@@ -172,18 +137,17 @@ export function deriveSnapshot(
   if (lt < timing.total + HOLD_DURATION) {
     return {
       phase: 'hold',
-      typedCount: 0,
       bubble: segments[segments.length - 1].bubble,
       chip: 'teaching',
       teaching: true,
     }
   }
 
-  return { phase: 'clearing', typedCount: 0, bubble: '', chip: 'thinking', teaching: false }
+  return { phase: 'clearing', bubble: '', chip: 'thinking', teaching: false }
 }
 
 /** Static snapshot for prefers-reduced-motion: the finished lesson. */
 export function completedSnapshot(): LessonSnapshot {
   const timing = toPlaybackTiming(fallbackTiming())
-  return deriveSnapshot(teachStart() + timing.total + 0.5, timing)
+  return deriveSnapshot(timing.total + 0.5, timing)
 }

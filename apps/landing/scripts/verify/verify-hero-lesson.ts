@@ -13,6 +13,9 @@ assert.equal(asset.tier, 'qualitative_verified')
 assert.equal(asset.question, 'A pyramid has a square base of side 6 cm and a perpendicular height of 4 cm. Find its volume and total surface area.')
 const commands = asset.segments.flatMap((segment: { command: unknown }) => parseStoredSegmentCommands(segment.command))
 const rows = commands.filter((command) => command.type === 'WRITE').map((command) => command.text)
+assert.match(rows[0] ?? '', /^Given:/, 'the lesson opens by writing the given values')
+assert.equal(parseStoredSegmentCommands(asset.segments[0].command)[0]?.type, 'WRITE', 'the first line is never spoken over an idle pen')
+assert.match(narrations['en-US'][0], /^Given/)
 const side = 6, height = 4
 const slantHeight = Math.hypot(height, side / 2)
 const volume = side ** 2 * height / 3
@@ -35,12 +38,12 @@ const labels = sceneCommands.filter((command: { type: string }) => command.type 
 assert.ok(labels.includes('s = 6 cm'))
 assert.ok(labels.includes('h = 4 cm'))
 
-for (const locale of ['en-GB', 'hi-IN']) {
+for (const locale of ['en-US']) {
   const speech = narrations[locale].map((text: string) => text.toLowerCase())
-  const assumptionIndex = speech.findIndex((text: string) => /assum|assumption/.test(text) && /right square pyramid|apex/.test(text))
+  const assumptionIndex = speech.findIndex((text: string) => /assum/.test(text) && /right pyramid/.test(text))
   const slantIndex = speech.findIndex((text: string) => /slant height/.test(text))
   assert.ok(assumptionIndex >= 0 && assumptionIndex < slantIndex, `${locale} states the centred-apex assumption before using it`)
-  assert.ok(speech.some((text: string) => /ninety-six square centimetres/.test(text)), `${locale} speaks the qualified answer`)
+  assert.ok(speech.some((text: string) => /ninety-six square centimeters/.test(text)), `${locale} speaks the qualified answer`)
 }
 
 const showcase = read('src/components/lesson-showcase/LiveLessonWindow.tsx')

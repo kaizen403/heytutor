@@ -1,5 +1,5 @@
 /**
- * The landing "Hear this lesson" voice must not cut off on phones, and the
+ * The landing "Listen" voice must not cut off on phones, and the
  * pen must follow it. These cases are the production failure: a rAF loop
  * re-issued play() / currentTime seeks, IntersectionObserver flickered, and
  * the sentence died in the middle.
@@ -23,7 +23,6 @@ import {
 import {
   fallbackTiming,
   loopDuration,
-  teachStart,
 } from "../../src/components/hero-lesson/lessonScript.ts";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
@@ -33,7 +32,6 @@ function read(rel: string): string {
 }
 
 const timing = fallbackTiming();
-const teach = teachStart();
 
 const playing: HeroAudioTickInput = {
   soundOn: true,
@@ -92,7 +90,7 @@ function tick(over: Partial<HeroAudioTickInput>) {
 
 {
   const d = tick({ lessonOffsetSec: 0, playing: false, unlocked: false });
-  assert.equal(d.startOffsetSec, null, "a tick must not start before the Hear-this-lesson gesture");
+  assert.equal(d.startOffsetSec, null, "a tick must not start before the Listen gesture");
 }
 
 {
@@ -143,27 +141,25 @@ assert.equal(
 
 // ── dead-air tap jumps to narration so the gesture's start() speaks ───────
 {
-  const snapped = snapToNarrationIfDeadAir(0.2, timing);
-  assert.equal(snapped.lessonOffsetSec, 0);
-  assert.ok(Math.abs(snapped.tSeconds - teach) < 1e-9);
+  assert.equal(lessonOffsetSec(0, timing), 0, "the loop opens on the first spoken line, with no dead air");
 }
 
 {
-  const t = teach + 5.5;
+  const t = 5.5;
   const snapped = snapToNarrationIfDeadAir(t, timing);
   assert.equal(snapped.tSeconds, t);
   assert.ok(Math.abs(snapped.lessonOffsetSec - 5.5) < 1e-9);
 }
 
 {
-  const holdT = teach + timing.total + 0.4;
+  const holdT = timing.total + 0.4;
   const snapped = snapToNarrationIfDeadAir(holdT, timing);
   assert.equal(snapped.lessonOffsetSec, 0);
-  assert.ok(Math.abs(snapped.tSeconds - (loopDuration(timing) + teach)) < 1e-6);
+  assert.ok(Math.abs(snapped.tSeconds - loopDuration(timing)) < 1e-6);
 }
 
 {
-  const t = teach + 1.25;
+  const t = 1.25;
   assert.ok(Math.abs(lessonOffsetSec(t, timing) - 1.25) < 1e-9);
 }
 
@@ -216,7 +212,7 @@ assert.equal(audioContextNeedsResume("suspended"), true);
 assert.equal(
   audioContextNeedsResume("interrupted"),
   true,
-  "WebKit interrupted is why a Hear-this-lesson tap is silent on iPhone",
+  "WebKit interrupted is why a Listen tap is silent on iPhone",
 );
 assert.equal(audioContextNeedsResume("running"), false);
 assert.equal(audioContextNeedsResume("closed"), false);
@@ -226,7 +222,9 @@ const hookAfter = read("src/components/hero-lesson/useLessonSimulation.ts");
 assert.match(
   hookAfter,
   /ioVisible = true/,
-  "the Hear-this-lesson tap must mark the mockup on-screen so rAF does not stop() the voice",
+  "the Listen tap must mark the mockup on-screen so rAF does not stop() the voice",
 );
+
+assert.match(hookAfter, /heardRef\.current = true[\s\S]*engine\.start\(0\)/, "the first Listen starts the voice at Given");
 
 console.log("verify-hero-audio-clock: no overlapping start, no seek, audio is master, flicker does not pause");

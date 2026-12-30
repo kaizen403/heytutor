@@ -1,9 +1,7 @@
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import { Volume2 } from 'lucide-react'
 import DashboardMockup from '../DashboardMockup'
-import { QUESTION_TEXT } from '../hero-lesson/lessonScript'
-import { heroLessonLocaleLabel } from '../hero-lesson/heroLessonLocale'
-import { useHeroLessonLocale } from '../hero-lesson/useHeroLessonLocale'
+import { DEFAULT_HERO_LESSON_LOCALE, heroLessonLocaleLabel } from '../hero-lesson/heroLessonLocale'
 import { useLessonSimulation } from '../hero-lesson/useLessonSimulation'
 import SafariChrome from './SafariChrome'
 import { COMPACT_DESIGN_W, DESIGN_H, DESIGN_W, MOBILE_MQ } from './windowSize'
@@ -19,7 +17,7 @@ export default function LiveLessonWindow({
   visibilityRootRef: RefObject<HTMLElement | null>
 }) {
   const bodyRef = useRef<HTMLDivElement>(null)
-  const locale = useHeroLessonLocale()
+  const locale = DEFAULT_HERO_LESSON_LOCALE
   const drive = useLessonSimulation(visibilityRootRef, locale)
   const [view, setView] = useState({ fit: 0, compact: false })
 
@@ -59,7 +57,7 @@ export default function LiveLessonWindow({
           <DashboardMockup
             compact={compact}
             locale={locale}
-            drive={{ question: QUESTION_TEXT, ...drive }}
+            drive={drive}
           />
         </div>
       </div>
@@ -68,7 +66,7 @@ export default function LiveLessonWindow({
           type="button"
           data-sound-toggle
           onClick={drive.toggleSound}
-          aria-label={`Play lesson voice in ${language}`}
+          aria-label={`Listen to the lesson in ${language}`}
           className="lsn-listen absolute bottom-2 left-1/2 z-20 flex min-h-9 -translate-x-1/2 cursor-pointer touch-manipulation items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-2 text-[11px] font-medium text-[#F2F2F4] sm:bottom-7 sm:min-h-0 sm:gap-2 sm:px-5 sm:py-2.5 sm:text-[14px]"
           style={{
             background: 'rgba(21, 21, 23, 0.94)',
@@ -78,7 +76,7 @@ export default function LiveLessonWindow({
           }}
         >
           <Volume2 size={14} aria-hidden />
-          Hear this lesson · {language}
+          Listen
         </button>
       )}
     </>

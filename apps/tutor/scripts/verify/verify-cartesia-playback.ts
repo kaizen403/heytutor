@@ -406,7 +406,7 @@ async function main() {
   const urlsBefore = connectedUrls.length;
   await switchClient.prewarm();
   assert.equal(connectedUrls.length, urlsBefore + 1);
-  assert(connectedUrls[urlsBefore]!.includes("lang=en-IN"));
+  assert(connectedUrls[urlsBefore]!.includes("lang=en-US"));
   switchClient.prefetchSegment("Switched voice.");
   await new Promise((resolve) => setTimeout(resolve, 60));
   assert(

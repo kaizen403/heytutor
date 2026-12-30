@@ -7,7 +7,14 @@ import { voiceSettingsForDelivery } from '@heytutor/tutor-core';
 import { ttsConfig } from '../../lib/tts/providerConfig';
 import { requestTts } from '../../lib/tts/ttsProvider';
 
-type LandingLocale = 'en-GB' | 'hi-IN';
+type LandingLocale = 'en-US';
+
+/**
+ * The demo speaks faster than a live lesson. Cartesia treats its own `speed` as
+ * guidance and barely moves this voice, so the pace is applied to the recording:
+ * `atempo` keeps the pitch, and the alignment is scaled by the same factor.
+ */
+const LANDING_PACE = 1.2;
 
 async function generateLocale(
   locale: LandingLocale,
@@ -52,12 +59,19 @@ async function generateLocale(
           charDurations: starts.map((start: number, index: number) => Math.max(0, (ends[index] ?? start) - start)),
         }));
       }
-      const duration = Number(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'default=nw=1:nk=1', audioPath], { encoding: 'utf8' }).trim());
+      const pacedPath = resolve(cache, `${digest}-x${LANDING_PACE}.wav`);
+      execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', audioPath, '-filter:a', `atempo=${LANDING_PACE}`, pacedPath]);
+      const duration = Number(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'default=nw=1:nk=1', pacedPath], { encoding: 'utf8' }).trim());
       if (!Number.isFinite(duration) || duration <= 0) throw new Error(`Invalid ${locale} audio duration ${i}`);
       const timing = JSON.parse(readFileSync(timingPath, 'utf8'));
       durations[i] = duration;
-      paths[i] = audioPath;
-      timings[i] = { ...timing, totalDuration: duration };
+      paths[i] = pacedPath;
+      const paced = (seconds: number) => seconds / LANDING_PACE;
+      timings[i] = {
+        charStartTimes: timing.charStartTimes.map(paced),
+        charDurations: timing.charDurations.map(paced),
+        totalDuration: duration,
+      };
       console.log(`${locale} speech ${i + 1}/${asset.segments.length}: ${duration.toFixed(2)}s`);
     }
   };
@@ -86,8 +100,6 @@ async function main() {
   const assetPath = resolve(landing, 'src/components/hero-lesson/lessonAsset.json');
   const asset = JSON.parse(readFileSync(assetPath, 'utf8'));
   const narrations = JSON.parse(readFileSync(resolve(landing, 'src/components/hero-lesson/lessonNarration.json'), 'utf8'));
-  await Promise.all((['en-GB', 'hi-IN'] as LandingLocale[]).map((locale) =>
-    generateLocale(locale, asset, narrations, landing),
-  ));
+  await generateLocale('en-US', asset, narrations, landing);
 }
 void main().catch((error) => { console.error(error); process.exitCode = 1; });

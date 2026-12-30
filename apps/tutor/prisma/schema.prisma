@@ -103,7 +103,7 @@ model UserSettings {
   fastMode            Boolean  @default(true) @map("fast_mode")
   familiarity         String   @default("normal")
   audioLanguage       String   @default("english") @map("audio_language")
-  accent              String   @default("india")
+  accent              String   @default("us")
   narrationEnabled    Boolean  @default(true) @map("narration_enabled")
   lowLatencyVoice     Boolean  @default(false) @map("low_latency_voice")
   subtitlesEnabled    Boolean  @default(false) @map("subtitles_enabled")

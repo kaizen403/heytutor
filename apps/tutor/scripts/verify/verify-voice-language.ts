@@ -1,7 +1,7 @@
 /**
  * Settings → voice wiring. The student picks a language and an accent; that
  * pair must collapse to one voice key, cross the wire, and resolve to the
- * right voice on the server, with Indian English as the default and as the
+ * right voice on the server, with US English as the default and as the
  * fallback for anything unconfigured. Hinglish is one Sarvam voice, offered
  * only when the server holds a Sarvam key (see verify-sarvam-tts).
  */
@@ -30,13 +30,18 @@ function assert(condition: unknown, message: string): void {
   if (!condition) throw new Error(message);
 }
 
-// --- defaults: Indian English is the product default -----------------------
+// --- defaults: US English is the product default ---------------------------
 assert(DEFAULT_AUDIO_LANGUAGE === "english", "default audio language is not English");
-assert(DEFAULT_ACCENT === "india", "default accent is not India");
-assert(DEFAULT_VOICE_KEY === "en-IN", "default voice key is not en-IN");
+assert(DEFAULT_ACCENT === "us", "default accent is not US");
+assert(DEFAULT_VOICE_KEY === "en-US", "default voice key is not en-US");
 assert(
-  toVoiceKey(DEFAULT_AUDIO_LANGUAGE, DEFAULT_ACCENT) === "en-IN",
-  "the default settings pair does not resolve to Indian English",
+  toVoiceKey(DEFAULT_AUDIO_LANGUAGE, DEFAULT_ACCENT) === "en-US",
+  "the default settings pair does not resolve to US English",
+);
+// A settings row created without an accent must match the product default.
+assert(
+  /accent\s+String\s+@default\("us"\)/.test(readFileSync(resolve(root, "prisma/schema.prisma"), "utf8")),
+  "the database default accent does not match DEFAULT_ACCENT",
 );
 
 // --- language + accent collapse to one wire value --------------------------
@@ -55,8 +60,8 @@ for (const accent of ["india", "uk", "us"] as const) {
 // --- untrusted wire values fall back rather than going silent --------------
 for (const bad of ["", "fr-FR", "en", null, undefined, 42, {}]) {
   assert(
-    normalizeVoiceKey(bad) === "en-IN",
-    `unrecognised voice key ${JSON.stringify(bad)} did not fall back to en-IN`,
+    normalizeVoiceKey(bad) === "en-US",
+    `unrecognised voice key ${JSON.stringify(bad)} did not fall back to en-US`,
   );
 }
 assert(normalizeVoiceKey("hi-IN") === "hi-IN", "a valid voice key was rewritten");

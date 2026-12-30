@@ -2,6 +2,7 @@
 import {
   ElevenLabsWebSocketTTSClient,
 } from "../../src/tts/elevenLabsWebSocketClient";
+import { DEFAULT_VOICE_PREFERENCES } from "../../src/tts/voiceLanguage";
 type MessageListener = (event: { data: string }) => void;
 
 class FakeWebSocket {
@@ -167,7 +168,7 @@ try {
   while (FakeWebSocket.flushCount === 0 && Date.now() < deadline) await sleep(1);
   assert(FakeWebSocket.flushCount === 1, "the real speak path must queue one unsounded sentence");
   const unchangedCloses = FakeWebSocket.closeCount;
-  client.setVoicePreferences({ voiceKey: "en-IN", lowLatency: false });
+  client.setVoicePreferences({ ...DEFAULT_VOICE_PREFERENCES });
   await sleep(10);
   assert(FakeWebSocket.closeCount === unchangedCloses && httpCalls === 0,
     "unchanged voice preferences must keep the waiting sentence and socket");
